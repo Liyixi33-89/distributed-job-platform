@@ -388,7 +388,11 @@ ALTER TABLE exe_execution
   ADD UNIQUE KEY uk_execution_idempotency (app_id, idem_uniq);
 ```
 
-**该生成列依赖 MySQL 8.0.13+**（见 ARCH-09 TBD-09 未冻结项）。若目标版本低于该版本，改用应用层哨兵值写入。
+**该生成列依赖的 MySQL 版本下限需实建验证**（见 ARCH-09 DEC-09 未冻结项）。
+
+注意：本方案使用 **STORED 生成列 + 普通唯一索引**，不涉及函数索引。8.0.13 是函数索引的引入版本，与本方案不同源；生成列自 MySQL 5.7 起即支持。因此**不得直接引用 8.0.13 作为结论**，应以目标版本的实际建表验证为准（`SHOW CREATE TABLE` + 唯一约束生效验证）。
+
+若目标版本验证失败，改用应用层哨兵值写入（需补哨兵冲突防护与业务校验）。
 ### 6.3 msg_consume_record
 
 ```sql
