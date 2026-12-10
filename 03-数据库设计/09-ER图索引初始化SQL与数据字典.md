@@ -35,6 +35,7 @@
 | job_execution_event | exe_execution_event | 同上 |
 | job_execution_lease（ARCH-06 逻辑名） | 内嵌于 exe_execution_attempt 的 lease_version / lease_expire_at / heartbeat_at | 六表结构收口；高频续租可用 Redis 缓冲，需评审 |
 | job_dispatch_record（ARCH-06 逻辑名） | 内嵌 exe_execution.claim_deadline_at + exe_execution_event | 分发超时恢复由 `claim_deadline_at` 扫描承担 |
+| （新增） | evt_outbox_event | 事务 Outbox（平台级共享，DB-04 §10.5） |
 | executor_group | exe_executor_group | 统一 `exe_` 前缀 |
 | executor_instance | exe_executor_node | 改名：与运行实例 instance_id 区分 |
 | executor_capability | exe_executor_node_label | 改名：调度能力即标签 |
@@ -53,6 +54,7 @@
 | alert_rule | monitor_alert_rule | 归监控域 |
 | alert_instance | monitor_alert_instance | 同上 |
 | notification_record | monitor_notification_record | 同上 |
+| sys_login_record | sys_login_record | 登录审计（DB-02 §9） |
 | sys_config | sys_config + sys_config_history | 平台级参数（Batch 04 纠偏已补） |
 | sys_dictionary | sys_dictionary_type + sys_dictionary_item | 分类 + 字典项两级（纠偏已补） |
 | sys_audit_log | audit_operation_log | 归审计，语义明确 |
@@ -60,7 +62,7 @@
 | （新增） | monitor_metric_snapshot | 工作台聚合 |
 | （新增） | monitor_alert_event | 告警状态时间线 |
 | （新增） | audit_security_event | 安全事件 |
-| （新增） | 移除（Outbox 由 DB-04 统一承载） | 避免重复建设两套 Outbox |
+| （新增） | 移除 → DB-04 `evt_outbox_event` | Outbox 落表于 DB-04 §10.5 |
 | （新增） | msg_consumer_offset | 消费进度（单行 UPSERT，非采样追加） |
 | （新增） | sys_role_app_scope | 数据权限 |
 
@@ -92,6 +94,7 @@ erDiagram
     sys_config ||--o{ sys_config_history : versions
 
     sys_user ||--o{ sys_user_role : granted
+    sys_user ||--o{ sys_login_record : logs_in
     sys_role ||--o{ sys_user_role : contains
     sys_role ||--o{ sys_role_permission : has
     sys_permission ||--o{ sys_role_permission : in
@@ -150,7 +153,6 @@ erDiagram
 | sch_trigger_record | uk_trigger_dedupe | trigger_dedupe_key（统一非空） | 重复触发 |
 | exe_execution_attempt | uk_attempt | execution_id, attempt_no | 重复尝试 |
 | exe_execution_event | uk_event | event_id | 重复回报 |
-
 | msg_publish_record | uk_message_id | message_id | 消息重复 |
 | msg_publish_record | uk_topic_idempotency | topic_id, idem_uniq（生成列） | 生产幂等（NULL 陷阱已处理） |
 | msg_consume_record | uk_group_message | consumer_group_id, message_id | 消费幂等（核心防线） |
@@ -162,10 +164,21 @@ erDiagram
 | exe_executor_node | uk_instance_id | instance_id, deleted_at | 重复实例 |
 | exe_executor_node | uk_group_node_code | executor_group_id, node_code, deleted_at | 分组内逻辑节点唯一 |
 | exe_executor_node_label | uk_node_label | executor_node_id, label_key, label_value | 重复标签 |
-| job_definition | uk_app_job_code | app_id, job_code | 编码重复 |
-| sch_schedule_version | uk_schedule_version | schedule_id, version_no | 版本重复 |
-| job_version | uk_job_version | job_id, version_no | 版本重复 |
+| job_definition | uk_app_job_code | app_id, job_code, deleted_at | 编码重复（含逻辑删除） |
+| sch_schedule_version | uk_schedule_version | schedule_id, version_no | 版本重复（追加型，无逻辑删除） |
+| job_version | uk_job_version | job_id, version_no | 版本重复（追加型，无逻辑删除） |
 | monitor_metric_snapshot | uk_metric_bucket | app_id, metric_key, dimension_type, dimension_id, bucket_type, bucket_time | 快照重复 |
+
+**无唯一约束的追加型事实表**（按保留期归档，不做逻辑删除，故不需要 `deleted_at`）：
+
+| 表 | 说明 |
+|---|---|
+| `sys_login_record` | 登录审计，每次登录一行 |
+| `sys_config_history` | 配置变更历史 |
+| `exe_execution_event` | 执行事件（`uk_event` 仅防重复回报） |
+| `msg_consume_record` 的尝试明细 | 由 `recovery_retry_record` 承载 |
+| `audit_operation_log` / `audit_security_event` | 审计存证，追加不删 |
+| `monitor_alert_event` / `monitor_notification_record` | 告警事件与通知记录 |
 
 ### 4.2 NULL 破坏唯一约束的清单（必须处理）
 
@@ -206,6 +219,8 @@ MySQL 唯一索引中 NULL 互不相等，可空列会使约束失效。以下�
 | recovery_retry_record | idx_retry_plan(retry_status, planned_at) | 普通 | 到期重试扫描 |
 | recovery_dead_letter | idx_dl_status_time(dl_status, created_at) | 普通 | 待处理死信 |
 | audit_operation_log | idx_audit_time(created_at) | 普通 | 审计时间检索 |
+| sys_login_record | idx_login_user_time(user_id, login_at) | 普通 | 登录记录检索 |
+| sys_login_record | idx_login_result_time(login_result, login_at) | 普通 | 失败登录统计 |
 
 ### 5.1 设计依据说明
 

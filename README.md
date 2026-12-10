@@ -1,4 +1,4 @@
-# DJMP 分布式任务调度与消息处理平台
+﻿# DJMP 分布式任务调度与消息处理平台
 
 Distributed Job Scheduling & Message Processing Platform
 
@@ -62,9 +62,22 @@ Distributed Job Scheduling & Message Processing Platform
 
 ## 已知未闭环项
 
-1. **Outbox 无表承载**：DB-06 将 Outbox 移出消息域要求 DB-04 承载，但 DB-04 六表结构中并无 Outbox 表，需补表或给出替代方案。
-2. `DJMP-SYS-005` 无独立业务表，由服务探针提供。
-3. 节点负载趋势由 Prometheus 承担，MySQL 不存高频采样。
+### 已关闭
+
+- ~~Outbox 无表承载~~ → 已补 `evt_outbox_event`（DB-04 §10.5），DB-06/DB-09 引用已收敛。
+
+### 仍未关闭
+
+1. **十项技术决策未冻结**（DEC-01～DEC-10）。跟踪表见 [ARCH-09 §5.8](./02-系统架构设计/09-技术决策与架构风险清单.md)，当前状态：**已冻结 0 项**。
+2. **完整 DDL 与迁移脚本未交付**。`database/` 仅有骨架与生成约束说明，无任何可执行 SQL。生成受上述决策阻塞。
+3. **`DJMP-JOB-009` 任务依赖无表**。PRD 定为 P1，当前无 `job_dependency` 或等价结构。
+4. **索引未 `EXPLAIN` 验证**。需目标 MySQL 版本与真实数据分布。
+5. `DJMP-SYS-005` 无独立业务表，由服务探针提供。
+6. 节点负载趋势由 Prometheus 承担，MySQL 不存高频采样。
+
+### 核查状态
+
+[`03-数据库设计/10-数据库设计交叉核查报告.md`](./03-数据库设计/10-数据库设计交叉核查报告.md)：P0=0、P1=0，50/50 物理表已登记，58/58 需求已映射，298 条链接零断链。
 
 ## 约定
 

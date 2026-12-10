@@ -1,4 +1,4 @@
-> 说明：项目规范文件（AGENTS.md / CLAUDE.md）。本仓库为文档仓库，暂不包含代码。
+﻿> 说明：项目规范文件（AGENTS.md / CLAUDE.md）。本仓库为文档仓库，暂不包含代码。
 
 # DJMP 文档仓库约定
 
@@ -65,9 +65,18 @@
 
 ### 已知未闭环项
 
-1. **Outbox 归属未落表**：`DJMP-DB-06` 按 DB06-R019 将 Outbox 从消息域移出、要求由 DB-04 统一承载，但 DB-04 当前六表结构中**并无 Outbox 表**。需在 DB-04 补 `sys_outbox`/`exe_outbox` 或明确替代方案。
-2. `DJMP-SYS-005`（服务运行信息）无独立业务表，数据来自服务健康探针，需在接口设计阶段确认。
-3. 心跳/负载趋势不落 MySQL，由 Prometheus 承担；MySQL 仅记录节点生命周期事件。
+**已关闭**：
+
+- ~~Outbox 归属未落表~~ → 已补 `evt_outbox_event`（DB-04 §10.5）。
+
+**仍未关闭**：
+
+1. 十项技术决策未冻结（DEC-01～DEC-10），已冻结 0 项。
+2. 完整 DDL、迁移脚本、seed、rollback 未交付；`database/` 仅骨架。
+3. `DJMP-JOB-009` 任务依赖无对应表（P1 范围）。
+4. 索引未 `EXPLAIN` 验证。
+5. `DJMP-SYS-005` 无独立业务表，由服务探针提供。
+6. 心跳/负载趋势由 Prometheus 承担，MySQL 仅记录节点生命周期事件。
 
 ## 提交约定
 
