@@ -46,11 +46,11 @@
 | msg_production_record | msg_publish_record | 改名：对齐「发布事实」，并统一 ID 语义 |
 | msg_consume_record | msg_consume_record | 不变 |
 | msg_consume_attempt | 移除（由 DB-07 记录尝试历史） | 避免消费结果表膨胀为流水 |
-| retry_policy | recovery_retry_policy | 归恢复域 |
-| retry_record | recovery_retry_record | 同上 |
-| dead_letter | recovery_dead_letter | 同上 |
-| recovery_operation | recovery_operation | 不变 |
-| （新增） | recovery_compensation | 补偿对账 |
+| retry_policy | retry_policy | 三域共用策略表（去 recovery_ 前缀） |
+| retry_record | exe_retry_record + msg_retry_record | 按域拆表：主键、状态机、保留期不同 |
+| dead_letter | msg_dead_letter | 死信仅属消息域；任务侧超限走 Execution 终态 |
+| recovery_operation | retry_operation_record + dead_letter_operation_record | 按操作对象拆表 |
+| （新增） | cmp_compensation_record / _attempt / _event | 补偿主记录、尝试、事件三表 |
 | alert_rule | monitor_alert_rule | 归监控域 |
 | alert_instance | monitor_alert_instance | 同上 |
 | notification_record | monitor_notification_record | 同上 |
@@ -127,13 +127,17 @@ erDiagram
     msg_consumer_group ||--o{ msg_consumer_offset : tracks
     msg_publish_record ||--o{ msg_consume_record : traced
 
-    exe_execution ||--o{ recovery_retry_record : retries
-    msg_consume_record ||--o{ recovery_retry_record : retries
-    recovery_retry_policy ||--o{ recovery_retry_record : applies
-    exe_execution ||--o| recovery_dead_letter : becomes
-    msg_consume_record ||--o| recovery_dead_letter : becomes
-    recovery_dead_letter ||--o{ recovery_operation : handled
-    recovery_dead_letter ||--o{ recovery_compensation : compensated
+    exe_execution ||--o{ exe_retry_record : retries
+    exe_retry_record }o--|| retry_policy : applies
+    msg_consume_record ||--o{ msg_retry_record : retries
+    msg_retry_record }o--|| retry_policy : applies
+    msg_consume_record ||--o| msg_dead_letter : becomes
+    msg_dead_letter ||--o{ dead_letter_operation_record : handled
+    msg_retry_record ||--o{ retry_operation_record : operated
+    cmp_compensation_record ||--o{ cmp_compensation_attempt : attempts
+    cmp_compensation_record ||--o{ cmp_compensation_event : events
+    exe_execution ||--o{ cmp_compensation_record : compensated_by
+    msg_dead_letter ||--o{ cmp_compensation_record : compensated_by
 
     monitor_alert_rule ||--o{ monitor_alert_instance : fires
     monitor_alert_instance ||--o{ monitor_alert_event : timeline
@@ -157,9 +161,19 @@ erDiagram
 | msg_publish_record | uk_topic_idempotency | topic_id, idem_uniq（生成列） | 生产幂等（NULL 陷阱已处理） |
 | msg_consume_record | uk_group_message | consumer_group_id, message_id | 消费幂等（核心防线） |
 | msg_subscription | uk_topic_group | topic_id, consumer_group_id, deleted_at | 重复订阅 |
-| recovery_retry_record | uk_retry_job / uk_retry_msg | execution_id/consume_record_id + retry_seq | 重复重试 |
-| recovery_dead_letter | uk_dl_source | source_type, execution_id, consume_record_id | 重复死信 |
-| recovery_operation | uk_operation_idem | idempotency_key | 重复人工操作 |
+| retry_policy | uk_policy_code | policy_code, version, deleted_at | 策略编码+版本唯一 |
+| exe_retry_record | uk_retry_no_exec | retry_no | 重试编号唯一 |
+| exe_retry_record | uk_exe_retry_dedup | execution_id, source_attempt_id, retry_sequence | 重复重试 |
+| msg_retry_record | uk_retry_no_msg | retry_no | 重试编号唯一 |
+| msg_retry_record | uk_msg_retry_dedup | consumer_group_id, message_id, retry_sequence | 重复重试 |
+| msg_dead_letter | uk_dl_no | dead_letter_no | 死信编号唯一 |
+| msg_dead_letter | uk_dl_msg_group | consumer_group_id, message_id | 同一消费组同一条消息只有一个当前死信 |
+| cmp_compensation_record | uk_comp_no | compensation_no | 补偿编号唯一 |
+| cmp_compensation_record | uk_comp_idem | application_id, idempotency_key | 补偿请求幂等 |
+| cmp_compensation_attempt | uk_comp_attempt | compensation_id, attempt_no | 补偿尝试序号唯一 |
+| cmp_compensation_event | uk_comp_event | event_id | 事件编号唯一 |
+| retry_operation_record | uk_retry_op_no | operation_no | 操作编号唯一 |
+| dead_letter_operation_record | uk_dl_op_no | operation_no | 操作编号唯一 |
 | exe_executor_group | uk_application_env_group | application_id, environment, group_code, deleted_at | 分组编码作用域唯一 |
 | exe_executor_node | uk_instance_id | instance_id, deleted_at | 重复实例 |
 | exe_executor_node | uk_group_node_code | executor_group_id, node_code, deleted_at | 分组内逻辑节点唯一 |
@@ -176,7 +190,9 @@ erDiagram
 | `sys_login_record` | 登录审计，每次登录一行 |
 | `sys_config_history` | 配置变更历史 |
 | `exe_execution_event` | 执行事件（`uk_event` 仅防重复回报） |
-| `msg_consume_record` 的尝试明细 | 由 `recovery_retry_record` 承载 |
+| `msg_consume_record` 的尝试明细 | 由 `msg_retry_record` 承载 |
+| `exe_retry_record` / `msg_retry_record` / `msg_dead_letter` | 事实表，追加为主 |
+| `cmp_compensation_*` / `*_operation_record` | 补偿与运维审计，追加不删 |
 | `audit_operation_log` / `audit_security_event` | 审计存证，追加不删 |
 | `monitor_alert_event` / `monitor_notification_record` | 告警事件与通知记录 |
 
@@ -216,8 +232,19 @@ MySQL 唯一索引中 NULL 互不相等，可空列会使约束失效。以下�
 | msg_publish_record | idx_publish_status(publish_status, created_at) | 普通 | 待发布/失败核对 |
 | msg_consumer_offset | uk_group_topic_partition(consumer_group_id, topic_id, broker_partition) | 唯一 | 进度单行 |
 | msg_subscription | idx_consumer_group(consumer_group_id, status) | 普通 | 订阅反查 |
-| recovery_retry_record | idx_retry_plan(retry_status, planned_at) | 普通 | 到期重试扫描 |
-| recovery_dead_letter | idx_dl_status_time(dl_status, created_at) | 普通 | 待处理死信 |
+| exe_retry_record | idx_exe_retry_plan(retry_status, next_retry_at) | 普通 | 到期重试扫描（核心） |
+| exe_retry_record | idx_exe_retry_lease(lease_until) | 普通 | 租约恢复扫描 |
+| msg_retry_record | idx_msg_retry_plan(retry_status, next_retry_at) | 普通 | 到期重试扫描（核心） |
+| msg_retry_record | idx_msg_retry_lease(lease_until) | 普通 | 租约恢复扫描 |
+| msg_dead_letter | idx_dl_status_time(dead_letter_status, created_at) | 普通 | 待处理死信（核心） |
+| msg_dead_letter | idx_dl_group_time(consumer_group_id, created_at) | 普通 | 消费组死信查询 |
+| msg_dead_letter | idx_dl_reason_time(dead_letter_reason, created_at) | 普通 | 死信原因统计 |
+| cmp_compensation_record | idx_comp_status_next(compensation_status, next_retry_at) | 普通 | 补偿任务扫描（核心） |
+| cmp_compensation_record | idx_comp_source(source_type, source_id) | 普通 | 来源业务查询 |
+| cmp_compensation_attempt | idx_comp_att_time(compensation_id, created_at) | 普通 | 补偿历史查询 |
+| cmp_compensation_event | idx_comp_event_time(compensation_id, created_at) | 普通 | 补偿事件查询 |
+| retry_operation_record | idx_retry_op_query(retry_domain, retry_record_id, created_at) | 普通 | 重试操作查询 |
+| dead_letter_operation_record | idx_dl_op_history(dead_letter_id, created_at) | 普通 | 死信操作历史 |
 | audit_operation_log | idx_audit_time(created_at) | 普通 | 审计时间检索 |
 | sys_login_record | idx_login_user_time(user_id, login_at) | 普通 | 登录记录检索 |
 | sys_login_record | idx_login_result_time(login_result, login_at) | 普通 | 失败登录统计 |
@@ -378,10 +405,10 @@ CREATE TABLE msg_consume_record (
 `uk_group_message` 是消费幂等的**核心防线**：重复投递时插入冲突即识别为重复，比「先查再插」可靠且天然抗并发。
 
 `consume_status` 与 `ack_status` 必须独立：消费成功但 ACK 失败是真实存在的窗口，合为一个字段就无法区分「业务失败」与「确认失败」。
-### 6.4 recovery_dead_letter
+### 6.4 msg_dead_letter
 
 ```sql
-CREATE TABLE recovery_dead_letter (
+CREATE TABLE msg_dead_letter (
   id                  BIGINT        NOT NULL COMMENT '死信ID',
   source_type         VARCHAR(32)   NOT NULL COMMENT 'JOB/MESSAGE',
   app_id              BIGINT        NOT NULL COMMENT '应用ID',
@@ -579,7 +606,7 @@ database/
 │   ├── V005__create_execution_tables.sql
 │   ├── V006__create_executor_tables.sql
 │   ├── V007__create_messaging_tables.sql
-│   ├── V008__create_recovery_tables.sql
+│   ├── V008__create_retry_and_dead_letter_tables.sql
 │   ├── V009__create_observability_tables.sql
 │   └── V010__create_system_management_tables.sql
 ├── migration/
@@ -619,3 +646,4 @@ database/
 | V1.1 | 2026-12-10 | Batch 04 纠偏：三张平台级表已补齐（不再是缺口）；同步 DB-04 六表结构（移除 lease/dispatch 独立表，改内嵌）；`uk_sch_trigger_dedup` → `uk_trigger_dedupe`；新增第 10.2 节 DDL 分阶段交付策略与前置条件 |
 | V1.2 | 2026-12-10 | 同步 DB-05 四表结构：`executor_group`→`exe_executor_group`、`executor_instance`→`exe_executor_node`、`executor_capability`→`exe_executor_node_label`、`executor_heartbeat_history`→`exe_executor_node_event`；ER 图与约束索引同步 |
 | V1.3 | 2026-12-10 | 同步 DB-06 六表结构：`msg_production_record`→`msg_publish_record`；移除 `msg_consume_attempt`（交 DB-07）与 `msg_outbox`（迁 DB-04）；`msg_offset_snapshot`→`msg_consumer_offset`（单行 UPSERT）；新增 `msg_subscription`；`uk_consume`→`uk_group_message`；重写消费记录 DDL 样例 |
+| V1.4 | 2026-12-10 | 同步 DB-07 九表：`recovery_*` 五表作废，改为 `retry_policy` / `exe_retry_record` / `msg_retry_record` / `msg_dead_letter` / `cmp_compensation_record`+`_attempt`+`_event` / `retry_operation_record` / `dead_letter_operation_record`；ER、唯一约束、索引、DDL 样例同步 |
