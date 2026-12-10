@@ -1,81 +1,131 @@
 # database 目录说明
 
-本目录存放数据库**物理实现层**交付物。当前状态：**骨架已建，内容待填充**。
+本目录存放数据库**物理实现层**交付物。
 
-## 当前状态（务必注意）
+## 当前状态
 
-| 交付物 | 状态 |
-|---|---|
-| 逻辑设计（表结构、字段、索引、约束） | 已完成 → 见 `../03-数据库设计/` |
-| 完整可执行 DDL | **未交付**（仅有 DB-09 的 4 张样例表） |
-| 迁移脚本（Flyway / Liquibase） | **未交付** |
-| 初始化数据（seed） | **未交付** |
-| 回滚脚本 | **未交付** |
-| 一致性核查报告 | **未交付** |
+| 交付物 | 状态 | 位置 |
+|---|---|---|
+| 逻辑设计（表结构、字段、索引、约束） | **已完成** | `../03-数据库设计/` |
+| 全量建表 DDL | **已生成**（54 表 / 1017 字段 / 179 索引） | `ddl/` |
+| 号段表 DDL（DEC-04） | **已生成** | `ddl/V008__id_segment.sql` |
+| biz_tag 初始化 | **已生成**（50 条，幂等） | `init/biz_tags.sql` |
+| 结构验证 SQL | **已生成**（8 组） | `validation/validate.sql` |
+| 权限初始化 SQL | **未生成**（32 个编码已确定） | — |
+| 字典初始化 SQL | **未生成** | — |
+| 数据字典文件 | **未生成**（内容已在 DB-09 §7） | — |
+| 迁移脚本（Flyway） | **未生成**（待 DEC-07） | — |
+| 回滚脚本 | **未生成** | — |
+| DDL 目标版本执行验证 | **未执行**（待 DEC-09） | — |
 
-**不得将本目录的存在理解为数据库已可交付。**
+**关键区分：DDL 已写完，但尚未在目标 MySQL 版本执行验证，也还没有迁移脚本。** 不能视为可直接上生产的交付物。
 
-## 生成前置条件
-
-完整 DDL 的生成被以下未冻结决策阻塞（见 `../02-系统架构设计/09-技术决策与架构风险清单.md` §5.8）：
-
-| 决策 | 阻塞的具体内容 |
-|---|---|
-| DEC-04 分布式 ID 方案 | 全部表的主键类型（BIGINT 雪花 / 号段 / UUIDv7） |
-| DEC-09 MySQL 具体版本 | 生成列（`GENERATED ALWAYS AS`）、JSON 索引、函数索引可用性 |
-| DEC-07 迁移工具 | 脚本命名规范（V001__xxx.sql）与目录结构 |
-| DEC-08 ORM 方案 | 逻辑删除列实现方式、乐观锁列约定 |
-| DEC-01 消息中间件 | `msg_consumer_offset` 的位点/分区字段语义 |
-| DEC-03 执行器协议 | `exe_execution.claim_deadline_at` 默认值与超时链 |
-| DEC-10 容量目标 | 大表分区键与分区策略 |
-
-**以上七项中任何一项未冻结，生成的 DDL 都可能返工。** 尤其 DEC-04（主键类型）返工成本最高——全表重建。
-
-## 目录规划（待创建）
+## 文件清单
 
 ```
 database/
-├── ddl/                     # 建表脚本（按数据域分版本）
-│   ├── V001__identity.sql           # DB-02 用户/角色/权限
-│   ├── V002__application.sql        # DB-02 应用/凭证/配置
-│   ├── V003__system_management.sql  # DB-02 sys_config/字典/保留策略
-│   ├── V004__job.sql                # DB-03 任务定义/参数/版本
-│   ├── V005__scheduler.sql          # DB-03 调度计划/版本/历史
-│   ├── V006__trigger_execution.sql  # DB-04 Trigger/Execution/Attempt/Result/Event/Log
-│   ├── V007__outbox.sql             # DB-04 evt_outbox_event
-│   ├── V008__executor.sql           # DB-05 分组/节点/标签/事件
-│   ├── V009__messaging.sql          # DB-06 六表
-│   ├── V010__recovery.sql           # DB-07 五表
-│   └── V011__observability.sql      # DB-08 七表
-├── migration/               # 增量变更脚本（V012+）
-├── seed/                    # 初始化数据
-├── rollback/                # 回滚脚本
-├── verify/                  # 一致性核查与 EXPLAIN 验证脚本
-└── README.md
+├── README.md
+├── ddl/
+│   ├── V001__identity.sql          12 表  DB-02 用户权限与应用管理
+│   ├── V002__job_schedule.sql       6 表  DB-03 任务定义与调度计划
+│   ├── V003__execution.sql          7 表  DB-04 触发记录与执行实例
+│   ├── V004__executor.sql           4 表  DB-05 执行器与节点管理
+│   ├── V005__messaging.sql          6 表  DB-06 消息消费组与消费记录
+│   ├── V006__retry_dlq_cmp.sql      9 表  DB-07 重试死信与补偿
+│   ├── V007__observability.sql      9 表  DB-08 监控告警与审计
+│   └── V008__id_segment.sql         1 表  DB-09 全局 ID 号段表
+├── init/
+│   └── biz_tags.sql                50 条  号段初始化（幂等）
+└── validation/
+    └── validate.sql                8 组  结构验证
 ```
 
-## 生成时必须遵守的约束
+## 执行顺序（严格按版本号）
 
-1. **唯一索引与逻辑删除**：按 DB-05 V1.1 定版，`deleted_at`（DATETIME(6)）参与唯一索引，不使用 `deleted` 标志。
-   - `exe_executor_group`：`(application_id, environment, group_code, deleted_at)`
-   - `exe_executor_node`：`(executor_group_id, node_code, deleted_at)`、`(instance_id, deleted_at)`
-   - `msg_topic`：`(application_id, topic_code, deleted_at)`
-   - `msg_consumer_group`：`(application_id, group_code, deleted_at)`
-   - `msg_subscription`：`(topic_id, consumer_group_id, deleted_at)`
-2. **NULL 破坏唯一约束**：所有涉及可空列的唯一索引必须改为非空哨兵值或生成列，清单见 DB-09 §4.2。
-3. **时间字段**：统一 `DATETIME(3)`，逻辑删除时间用 `DATETIME(6)`；全部 UTC。
-4. **字符集**：`utf8mb4` + `utf8mb4_0900_ai_ci`（若目标版本不支持则统一替代方案，不得混用）。
-5. **表与字段注释**：全部必填，中文描述业务语义。
-6. **外键策略**：不使用物理外键（跨模块无外键），但须在每张表注释中说明逻辑关联目标。
-7. **核心扫描索引**：`idx_schedule_due`、`idx_outbox_pending`、`idx_retry_plan`、`idx_lease_expire`、`idx_status_heartbeat` 五条不可省略。
+```sql
+-- 1. 建表
+SOURCE ddl/V001__identity.sql;
+SOURCE ddl/V002__job_schedule.sql;
+SOURCE ddl/V003__execution.sql;
+SOURCE ddl/V004__executor.sql;
+SOURCE ddl/V005__messaging.sql;
+SOURCE ddl/V006__retry_dlq_cmp.sql;
+SOURCE ddl/V007__observability.sql;
+SOURCE ddl/V008__id_segment.sql;
 
-## 一致性核查清单（生成后必做）
+-- 2. 初始化
+SOURCE init/biz_tags.sql;
 
-- [ ] 每张表的字段与 DB-01～DB-08 逐条比对，无遗漏无多余
-- [ ] 唯一约束与 DB-09 §4 总表一致（含 `deleted_at`）
-- [ ] 索引与 DB-09 §5 总表一致
-- [ ] 状态枚举值与 DB-09 §7 数据字典一致
-- [ ] 全部核心查询 SQL 已 `EXPLAIN` 验证并记录结论
-- [ ] 初始化数据可重复执行（幂等）
-- [ ] 迁移脚本可在空库一次建成
-- [ ] 回滚脚本已在测试环境验证
+-- 3. 验证
+SOURCE validation/validate.sql;
+```
+
+`V001` 必须最先执行：`V005` 的 `msg_consumer_record.executor_node_id` 逻辑关联 `exe_executor_node.id`（V004），而 `V001` 的权限表是其他表 `created_by` 的逻辑依赖源。
+
+## 生成前置条件（部分已解除）
+
+| 决策 | 状态 | 对本目录的影响 |
+|---|---|---|
+| **DEC-04 主键方案** | **已冻结**（数据库号段） | 全部主键 `BIGINT`，`sys_id_segment` 已生成 |
+| **DEC-09 MySQL 版本** | **待决策** | 生成列/JSON/CHECK 语法未验证 |
+| **DEC-07 迁移工具** | **待决策** | 无迁移脚本，命名规范未定 |
+
+### DEC-09 未冻结的具体风险
+
+| 依赖项 | 影响 |
+|---|---|
+| `utf8mb4_0900_ai_ci` | 8.0+ 才支持，8.0 以下需改 `utf8mb4_general_ci` |
+| `msg_publish_record.idem_uniq` 生成列 | STORED 生成列 + 普通索引，实际版本下限待验证（**C-03**） |
+| `CHECK` 约束 | 8.0.16+ 才生效，低版本静默忽略 |
+| `JSON` 字段 | 5.7+ 支持，但 JSON 索引需 8.0.17+ |
+
+**C-03 说明**：DB-06 §10.6 的幂等方案使用 **STORED 生成列 + 普通唯一索引**，不是函数索引。原文写的「依赖 8.0.13+」是错误推断（8.0.13 是函数索引引入版本）。生成列自 5.7 起支持，实际下限需实建验证。
+
+## 生成约束（已落实）
+
+1. **主键**：全部 `BIGINT`，号段生成，禁止 `MAX(id)+1`
+2. **唯一索引与逻辑删除**：软删除表的唯一索引含 `deleted_at`
+3. **时间字段**：全部 `DATETIME(3)`，UTC
+4. **字符集**：`utf8mb4` + `utf8mb4_0900_ai_ci`
+5. **表与字段注释**：全表、全字段均有 `COMMENT`
+6. **外键**：不使用物理外键，逻辑关联在注释中说明
+7. **核心扫描索引**：`idx_schedule_due`、`idx_outbox_pending`、`idx_exe_retry_plan`、`idx_msg_retry_plan`、`idx_attempt_lease` 均已生成
+
+## 一致性核查（已做）
+
+| 项 | 结果 |
+|---|---|
+| 表数量 | 54（53 业务表 + 1 号段表） |
+| 主键类型 | 53/53 为 `BIGINT`，号段表用 `VARCHAR` 复合主键 |
+| 关联字段 | 93 处平台关联均为 `BIGINT` |
+| 非平台 ID | 83 处保持 `VARCHAR`（业务编码/外部 ID/Broker 原生） |
+| 索引 | 179 个（唯一 42 + 普通 137） |
+| 来源可追溯 | 每张表标注 `[DB-0x]` 来源 |
+
+详见 `../00-项目总纲/09-DEC-04逐表核查清单.md`。
+
+## 尚未验证的事项
+
+| 项 | 状态 |
+|---|---|
+| 在目标 MySQL 版本执行 DDL | **未执行** |
+| 索引 `EXPLAIN` 验证 | **未执行**（需真实数据） |
+| 并发发号验证 | **未执行**（需代码实现） |
+| 数据库恢复后号段不回退 | **未验证** |
+| 大表分区策略 | **未定**（DEC-10） |
+
+## 禁止事项
+
+- 不得把本目录的 DDL 当成「已在生产验证」的交付物
+- 不得跳过 `validation/validate.sql` 直接投产
+- 不得手工修改 `ddl/` 下文件（应通过新增迁移脚本变更）
+- 不得在 `sys_id_segment` 上手工回退 `max_id`
+- 不得用 `MAX(id) + 1` 或应用层固定值生成主键
+
+## 参考文档
+
+- [DJMP-DB-09：ER图、索引、初始化SQL与数据字典](../03-数据库设计/09-ER图索引初始化SQL与数据字典.md)
+- [DJMP-DEC-04：全局主键生成策略](../00-项目总纲/08-DEC-04全局主键生成策略.md)
+- [DJMP-DEC-04 逐表核查清单](../00-项目总纲/09-DEC-04逐表核查清单.md)
+- [DJMP-DB-01：数据库总体设计与规范](../03-数据库设计/01-数据库总体设计与规范.md)
+- [DJMP-ARCH-09：技术决策与架构风险清单](../02-系统架构设计/09-技术决策与架构风险清单.md)

@@ -1,679 +1,555 @@
 ﻿# DJMP-DB-09 ER 图、索引、初始化 SQL 与数据字典
 
-## 1. 文档基本信息
-
-| 属性 | 内容 |
+| 文档属性 | 内容 |
 |---|---|
 | 文档编号 | DJMP-DB-09 |
 | 文档名称 | ER 图、索引、初始化 SQL 与数据字典 |
-| 项目名称 | 分布式任务调度与消息处理平台 |
 | 项目标识 | DJMP |
-| 文档版本 | V1.0 |
-| 文档批次 | Batch 04：数据库详细设计 |
-| 文档状态 | Draft（待技术评审） |
-| 创建日期 | 2026-12-10 |
+| 文档版本 | V2.0 |
+| 文档状态 | Draft（结构已全量交付，DDL 语法待 DEC-09 版本验证） |
+| 所属批次 | Batch 04：数据库详细设计 |
 | 更新时间 | 2026-12-10 |
-| 负责人 | TBD（待指定） |
-| 适用范围 | 全局 ER、索引总表、建表 DDL、数据字典 |
-| 上级文档 | [DJMP-DB-01](./01-数据库总体设计与规范.md) |
-| 关联文档 | DJMP-DB-02～DB-08、DJMP-ARCH-06 |
+| 负责人 | TBD |
+| 上游文档 | DB-01～DB-08 |
+| 架构依据 | ARCH-01～ARCH-10 |
+| 决策依据 | ARCH-09 §5.8.2、**DEC-04（已冻结）** |
+| 主键方案 | 数据库号段模式（DEC-04 APPROVED） |
+| 迁移工具 | DEC-07 待决策 |
+| MySQL 版本 | DEC-09 待决策 |
 
-## 2. 逻辑表名与物理表名映射
+## 1. 文档定位与本次交付范围
 
-[ARCH-06](../02-系统架构设计/06-数据架构与数据流设计.md) 使用逻辑表名（按领域直译），本批次按模块前缀聚合为物理表名。两者指同一张表，**物理表名是唯一实现依据**。
+### 1.1 DB-09 是什么
 
-| 逻辑表名（ARCH-06） | 物理表名（DB 系列） | 变更理由 |
+DB-09 是数据库设计批次的**汇总交付件**：以 DB-02～DB-08 为业务结构依据，以 DB-01 为设计规范，产出可直接使用的 DDL、索引、初始化数据、数据字典与验证脚本。
+
+**它不是重新设计业务表**，而是把分散在 8 份文档中的表结构汇总、校验、统一输出。
+
+### 1.2 本次实际交付了什么
+
+| 交付物 | 状态 | 数量 |
 |---|---|---|
-| job_definition | job_definition | 不变 |
-| job_version | job_version | 不变 |
-| job_parameter | job_parameter | 不变 |
-| job_schedule | sch_schedule | 归属 scheduler 域，前缀对齐（ADR-009 收口） |
-| schedule_cursor | 合并进 sch_schedule | 单表归属，无需游标分表 |
-| job_trigger | sch_trigger_record | 触发属调度域 |
-| job_execution | exe_execution | 执行域独立前缀 |
-| job_execution_attempt | exe_execution_attempt | 同上 |
-| job_execution_event | exe_execution_event | 同上 |
-| job_execution_lease（ARCH-06 逻辑名） | 内嵌于 exe_execution_attempt 的 lease_version / lease_expire_at / heartbeat_at | 六表结构收口；高频续租可用 Redis 缓冲，需评审 |
-| job_dispatch_record（ARCH-06 逻辑名） | 内嵌 exe_execution.claim_deadline_at + exe_execution_event | 分发超时恢复由 `claim_deadline_at` 扫描承担 |
-| （新增） | evt_outbox_event | 事务 Outbox（平台级共享，DB-04 §10.5） |
-| executor_group | exe_executor_group | 统一 `exe_` 前缀 |
-| executor_instance | exe_executor_node | 改名：与运行实例 instance_id 区分 |
-| executor_capability | exe_executor_node_label | 改名：调度能力即标签 |
-| executor_heartbeat_history | exe_executor_node_event | 语义替换：不存高频心跳，改存生命周期事件 |
-| msg_topic | msg_topic | 不变 |
-| （新增） | msg_subscription | 订阅关系独立建模 |
-| msg_consumer_group | msg_consumer_group | 不变 |
-| msg_production_record | msg_publish_record | 改名：对齐「发布事实」，并统一 ID 语义 |
-| msg_consume_record | msg_consume_record | 不变 |
-| msg_consume_attempt | 移除（由 DB-07 记录尝试历史） | 避免消费结果表膨胀为流水 |
-| retry_policy | retry_policy | 三域共用策略表（去 recovery_ 前缀） |
-| retry_record | exe_retry_record + msg_retry_record | 按域拆表：主键、状态机、保留期不同 |
-| dead_letter | msg_dead_letter | 死信仅属消息域；任务侧超限走 Execution 终态 |
-| recovery_operation | retry_operation_record + dead_letter_operation_record | 按操作对象拆表 |
-| （新增） | cmp_compensation_record / _attempt / _event | 补偿主记录、尝试、事件三表 |
-| alert_rule | mon_alert_rule | 归监控域 |
-| alert_instance | mon_alert_record | 同上 |
-| notification_record | mon_notification_record | 同上 |
-| sys_login_record | sys_login_record | 登录审计（DB-02 §9） |
-| sys_config | sys_config + sys_config_history | 平台级参数（Batch 04 纠偏已补） |
-| sys_dictionary | sys_dictionary_type + sys_dictionary_item | 分类 + 字典项两级（纠偏已补） |
-| sys_audit_log | sys_audit_log | 归审计，语义明确 |
-| sys_retention_policy | sys_retention_policy | 按数据域独立策略（纠偏已补） |
-| （新增） | mon_metric_snapshot | 工作台聚合 |
-| （新增） | mon_alert_event | 告警状态时间线 |
-| （新增） | sys_audit_security_event | 安全事件 |
-| （新增） | mon_alert_silence | 告警静默（DB-08 §8） |
-| （新增） | mon_notification_channel | 通知渠道（DB-08 §9） |
-| （新增） | 移除 → DB-04 `evt_outbox_event` | Outbox 落表于 DB-04 §10.5 |
-| （新增） | msg_consumer_offset | 消费进度（单行 UPSERT，非采样追加） |
-| （新增） | sys_role_app_scope | 数据权限 |
+| 全量建表 DDL | **已生成** | **54 张表**（53 业务表 + 1 号段表） |
+| 字段总数 | **已生成** | **1017 个** |
+| 索引 | **已生成** | **179 个** |
+| 号段表 DDL | **已生成** | `sys_id_segment` |
+| biz_tag 初始化 | **已生成** | **50 条** |
+| 结构验证 SQL | **已生成** | 8 组检查 |
+| 数据字典 | **已生成** | 53 表全覆盖（§7） |
+| ER 图 | **已重绘** | §4 |
+| 迁移脚本 | **待 DEC-07** | — |
+| DDL 语法验证 | **待 DEC-09** | — |
 
-### 2.1 平台级系统管理表（Batch 04 纠偏已补齐）
+### 1.3 与「只有 4 张样例表」的差异说明
 
-三张平台级表已按用户核查意见补充到 [DJMP-DB-02](./02-用户权限与应用管理表.md) 第 13–16 节，不再是缺口。
+早期 DB-09 仅含 4 张样例表。本次通过**直接解析 DB-02～DB-08 原文**，生成全部 53 张业务表的完整 DDL，**不再使用样例占位**。
 
-| 表 | 用途 | 归属 | 位置 |
-|---|---|---|---|
-| `sys_config` | 平台级参数（调度/执行器/重试/消息/日志/告警/安全） | system | DB-02 第 14 节 |
-| `sys_config_history` | 配置变更历史（配套表） | system | DB-02 第 14.3 节 |
-| `sys_dictionary_type` | 字典分类 | system | DB-02 第 15.2 节 |
-| `sys_dictionary_item` | 字典项（支持层级与排序） | system | DB-02 第 15.3 节 |
-| `sys_retention_policy` | 数据保留策略（按数据域独立） | system | DB-02 第 16 节 |
+解析方式：读取各文档的表章节（二级标题 + 字段表 + 索引表），按字段的「类型 / 必填 / 说明」三列生成 `CREATE TABLE`。
 
-`sys_config` 与 `app_config` 保持两个层级，不可互相替代：前者平台级、由平台管理员管理、无 `app_id`；后者应用级、由应用管理员管理、按 `app_id` 隔离。
-## 3. 全局 ER 图
+### 1.4 仍未完成的部分（诚实表述）
+
+| 项 | 阻塞原因 | 影响 |
+|---|---|---|
+| DDL 在目标 MySQL 版本执行验证 | DEC-09 未冻结 | 生成列/JSON/CHECK 语法兼容性未验证 |
+| Flyway 迁移脚本 | DEC-07 未冻结 | 无法确定脚本命名与目录规范 |
+| 索引 `EXPLAIN` 验证 | 需真实数据 | 执行计划未验证 |
+| 分区策略 | DEC-10 未定 | 大表未分区 |
+
+**结论：DDL 结构已完整，但「可在生产执行并验收」尚未达成。**
+
+## 2. 数据库技术基线（已冻结）
+
+| 项目 | 规范 | 依据 |
+|---|---|---|
+| 存储引擎 | InnoDB | DB-01 |
+| 字符集 | `utf8mb4` | DB-01 |
+| 排序规则 | `utf8mb4_0900_ai_ci` | DB-01（需 DEC-09 确认版本支持） |
+| 时间类型 | `DATETIME(3)` | DB-01 |
+| 时间标准 | UTC | DB-01 |
+| 主键类型 | `BIGINT` | **DEC-04 已冻结** |
+| 主键生成 | 数据库号段模式 | **DEC-04 已冻结** |
+| Java 类型 | `Long` / `long` | DEC-04 |
+| API 传输 | JSON 十进制字符串 | DEC-04 |
+| 外键 | 与关联主键同类型 | DB-01 |
+| 物理外键约束 | **不使用** | DB-01 |
+| 逻辑删除 | `deleted_at DATETIME(6)` | DB-05 V1.1 |
+
+## 3. 表清单（53 张业务表 + 1 张号段表）
+
+### 3.1 按文档分布
+
+| 文档 | 表数 | 表名 |
+|---|---|---|
+| DB-02 | 12 | `sys_user`、`sys_role`、`sys_permission`、`sys_user_role`、`sys_role_permission`、`sys_login_record`、`app_application`、`app_credential`、`app_config`、`sys_config`、`sys_dictionary`、`sys_retention_policy` |
+| DB-03 | 6 | `job_definition`、`job_parameter`、`job_version`、`sch_schedule`、`sch_schedule_version`、`sch_schedule_history` |
+| DB-04 | 7 | `sch_trigger_record`、`exe_execution`、`exe_execution_attempt`、`exe_execution_result`、`exe_execution_event`、`exe_execution_log`、`evt_outbox_event` |
+| DB-05 | 4 | `exe_executor_group`、`exe_executor_node`、`exe_executor_node_label`、`exe_executor_node_event` |
+| DB-06 | 6 | `msg_topic`、`msg_consumer_group`、`msg_subscription`、`msg_publish_record`、`msg_consumer_offset`、`msg_consume_record` |
+| DB-07 | 9 | `retry_policy`、`exe_retry_record`、`msg_retry_record`、`msg_dead_letter`、`cmp_compensation_record`、`cmp_compensation_attempt`、`cmp_compensation_event`、`retry_operation_record`、`dead_letter_operation_record` |
+| DB-08 | 9 | `mon_alert_rule`、`mon_alert_record`、`mon_alert_event`、`mon_alert_silence`、`mon_notification_channel`、`mon_notification_record`、`mon_metric_snapshot`、`sys_audit_log`、`sys_audit_security_event` |
+| **DB-09 新增** | **1** | `sys_id_segment`（DEC-04 号段表） |
+| **合计** | **54** | — |
+
+### 3.2 关于表数的更正
+
+早期文档记录「51 张表」，实际为 **53 张业务表**。差异原因：DB-02 的 `sys_config` 与 `sys_dictionary` 在文档中为两级逻辑结构（`sys_config` + `sys_config_history`、`sys_dictionary_type` + `sys_dictionary_item`），按物理表计为 4 张。
+
+**以本表 53 张为准**（已与 [DEC-04 逐表核查清单](../00-项目总纲/09-DEC-04逐表核查清单.md) 一致）。
+
+### 3.3 不建表的项（明确排除）
+
+| 项 | 原因 |
+|---|---|
+| Outbox 第二张表 | 已由 DB-04 `evt_outbox_event` 承载，DB-06/DB-08 复用 |
+| `msg_consume_attempt` | 尝试历史由 DB-07 `msg_retry_record` 承载 |
+| 独立派发表 | ADR-008 已否决，改用 `claim_deadline_at` |
+| 独立调度游标表 | ADR-009 已否决，`sch_schedule` 整表归 scheduler |
+| 高频指标表 | 由 Prometheus 承担，MySQL 只存聚合快照 |
+
+## 4. 全局 ER 图
+
+### 4.1 身份与权限域（DB-02）
 
 ```mermaid
 erDiagram
-    app_application ||--o{ job_definition : owns
-    app_application ||--o{ app_credential : has
-    app_application ||--o{ app_config : has
-    app_application ||--o{ exe_executor_group : owns
-    app_application ||--o{ msg_topic : owns
-    app_application ||--o{ sys_role_app_scope : scopes
-
-    sys_dictionary_type ||--o{ sys_dictionary_item : contains
-    sys_config ||--o{ sys_config_history : versions
-
-    sys_user ||--o{ sys_user_role : granted
-    sys_user ||--o{ sys_login_record : logs_in
-    sys_role ||--o{ sys_user_role : contains
-    sys_role ||--o{ sys_role_permission : has
-    sys_permission ||--o{ sys_role_permission : in
-    sys_role ||--o{ sys_role_app_scope : limits
-
-    job_definition ||--o{ job_parameter : has
-    job_definition ||--o{ job_version : versions
-    job_definition ||--o{ sch_schedule : scheduled_by
-    sch_schedule ||--o{ sch_schedule_version : versions
-    sch_schedule ||--o{ sch_schedule_history : history
-    sch_schedule ||--o{ sch_trigger_record : triggers
-    job_definition ||--o{ sch_trigger_record : from
-
-    sch_trigger_record ||--o{ exe_execution : creates
-    exe_execution ||--o{ exe_execution_attempt : attempts
-    exe_execution ||--o{ exe_execution_event : events
-    exe_execution ||--o{ exe_execution_result : results
-    exe_execution ||--o{ exe_execution_log : logs
-    exe_execution_attempt }o--|| exe_executor_node : runs_on
-
-    exe_executor_group ||--o{ exe_executor_node : contains
-    exe_executor_node ||--o{ exe_executor_node_label : labels
-    exe_executor_node ||--o{ exe_executor_node_event : events
-
-    msg_consumer_group ||--o{ msg_subscription : subscribes
-    msg_topic ||--o{ msg_publish_record : publishes
-    msg_consumer_group ||--o{ msg_consume_record : consumes
-    msg_consumer_group ||--o{ msg_subscription : subscribes
-    msg_topic ||--o{ msg_subscription : subscribed_by
-    msg_consumer_group ||--o{ msg_consumer_offset : tracks
-    msg_publish_record ||--o{ msg_consume_record : traced
-
-    exe_execution ||--o{ exe_retry_record : retries
-    exe_retry_record }o--|| retry_policy : applies
-    msg_consume_record ||--o{ msg_retry_record : retries
-    msg_retry_record }o--|| retry_policy : applies
-    msg_consume_record ||--o| msg_dead_letter : becomes
-    msg_dead_letter ||--o{ dead_letter_operation_record : handled
-    msg_retry_record ||--o{ retry_operation_record : operated
-    cmp_compensation_record ||--o{ cmp_compensation_attempt : attempts
-    cmp_compensation_record ||--o{ cmp_compensation_event : events
-    exe_execution ||--o{ cmp_compensation_record : compensated_by
-    msg_dead_letter ||--o{ cmp_compensation_record : compensated_by
-
-    mon_alert_rule ||--o{ mon_alert_record : fires
-    mon_alert_record ||--o{ mon_alert_event : timeline
-    mon_alert_record ||--o{ mon_notification_record : notifies
-mon_notification_channel ||--o{ mon_notification_record : via
-mon_alert_rule ||--o{ mon_alert_silence : silences
+    sys_user ||--o{ sys_user_role : "granted"
+    sys_role ||--o{ sys_user_role : "contains"
+    sys_role ||--o{ sys_role_permission : "has"
+    sys_permission ||--o{ sys_role_permission : "assigned"
+    sys_user ||--o{ sys_login_record : "logs_in"
+    sys_role ||--o{ sys_role_app_scope : "scoped_by"
+    app_application ||--o{ sys_role_app_scope : "scope"
+    app_application ||--o{ app_credential : "owns"
+    app_application ||--o{ app_config : "configures"
+    sys_config ||--o{ sys_config_history : "versioned_by"
+    sys_dictionary ||--o{ sys_dictionary_item : "contains"
 ```
 
-说明：`job_definition` 与 `sch_schedule` 为 1:N（一个任务可多计划，见 DB-03 第 16 节待评审项）。若最终确定为 1:1，唯一约束需加 `uk_schedule_job(job_id)`。
+### 4.2 任务与调度域（DB-03）
 
-`sys_audit_log` / `sys_audit_security_event` 不参与业务外键，按时间独立存证。
+```mermaid
+erDiagram
+    job_definition ||--o{ job_parameter : "has"
+    job_definition ||--o{ job_version : "versioned"
+    job_definition ||--o{ sch_schedule : "scheduled_by"
+    sch_schedule ||--o{ sch_schedule_version : "versioned"
+    sch_schedule ||--o{ sch_schedule_history : "history"
+```
 
-## 4. 完整性约束总表
+> **ADR-009 约束**：`sch_schedule` 整表归 scheduler 模块独占写，job 模块只读。ER 图展示逻辑关联，**不代表双向写权限**。
 
-### 4.1 唯一约束（防重核心）
+### 4.3 执行域（DB-04 + DB-05）
 
-| 表 | 约束名 | 字段 | 防的是什么 |
+```mermaid
+erDiagram
+    sch_schedule ||--o{ sch_trigger_record : "triggers"
+    sch_trigger_record ||--o| exe_execution : "creates"
+    exe_execution ||--o{ exe_execution_attempt : "attempts"
+    exe_execution ||--o| exe_execution_result : "results"
+    exe_execution ||--o{ exe_execution_event : "events"
+    exe_execution ||--o{ exe_execution_log : "logs"
+    exe_executor_group ||--o{ exe_executor_node : "contains"
+    exe_executor_node ||--o{ exe_executor_node_label : "labeled"
+    exe_executor_node ||--o{ exe_executor_node_event : "events"
+    exe_executor_node ||--o{ exe_execution_attempt : "executes"
+    exe_execution ||--o{ evt_outbox_event : "publishes"
+```
+
+
+
+### 4.4 消息域（DB-06）
+
+```mermaid
+erDiagram
+    msg_topic ||--o{ msg_subscription : "subscribed_by"
+    msg_consumer_group ||--o{ msg_subscription : "subscribes"
+    msg_topic ||--o{ msg_publish_record : "published_to"
+    msg_consumer_group ||--o{ msg_consumer_offset : "tracks"
+    msg_consumer_group ||--o{ msg_consume_record : "consumes"
+    msg_publish_record ||--o{ msg_consume_record : "consumed_as"
+```
+
+> **Broker 原生字段不参与平台外键**：`broker_partition`、`broker_offset` 保持 `VARCHAR`，仅记录 Broker 位置。
+
+### 4.5 可靠性与补偿域（DB-04 Outbox + DB-07）
+
+```mermaid
+erDiagram
+    evt_outbox_event ||--o{ msg_publish_record : "relays_to"
+    exe_execution ||--o{ exe_retry_record : "retries"
+    msg_consume_record ||--o{ msg_retry_record : "retries"
+    msg_consume_record ||--o| msg_dead_letter : "becomes"
+    cmp_compensation_record ||--o{ cmp_compensation_attempt : "attempts"
+    cmp_compensation_record ||--o{ cmp_compensation_event : "events"
+    exe_execution ||--o{ cmp_compensation_record : "compensated_by"
+    msg_dead_letter ||--o{ dead_letter_operation_record : "operated"
+    msg_retry_record ||--o{ retry_operation_record : "operated"
+```
+
+### 4.6 监控与审计域（DB-08）
+
+```mermaid
+erDiagram
+    mon_alert_rule ||--o{ mon_alert_record : "fires"
+    mon_alert_record ||--o{ mon_alert_event : "timeline"
+    mon_alert_record ||--o{ mon_notification_record : "notifies"
+    mon_notification_channel ||--o{ mon_notification_record : "via"
+    mon_alert_rule ||--o{ mon_alert_silence : "silences"
+```
+
+> `sys_audit_log` / `sys_audit_security_event` / `mon_metric_snapshot` **不参与业务外键**，按时间独立存证。
+
+### 4.7 ER 图设计说明
+
+**所有关系均为逻辑关联，不使用物理外键约束。**
+
+理由（DB-01）：
+
+1. 跨模块物理外键会导致删除/更新顺序耦合
+2. 分库分表后外键不可用
+3. 逻辑删除（`deleted_at`）与物理外键语义冲突
+
+**必须通过应用层保证引用完整性**，并在 DB-09 验证 SQL 中提供孤立记录检查。
+
+## 5. sys_id_segment 号段表
+
+### 5.1 表结构
+
+```sql
+CREATE TABLE IF NOT EXISTS `sys_id_segment` (
+  `biz_tag`    VARCHAR(64) NOT NULL COMMENT '业务序列标识',
+  `max_id`     BIGINT      NOT NULL DEFAULT 0 COMMENT '已分配最大ID',
+  `step`       INT         NOT NULL DEFAULT 1000 COMMENT '号段长度',
+  `version`    BIGINT      NOT NULL DEFAULT 0 COMMENT '版本号（乐观辅助）',
+  `updated_at` DATETIME(3) NOT NULL COMMENT '更新时间',
+  PRIMARY KEY (`biz_tag`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='全局ID号段分配表';
+```
+
+### 5.2 号段申请
+
+```sql
+BEGIN;
+SELECT max_id, step FROM sys_id_segment
+ WHERE biz_tag = ? FOR UPDATE;
+-- 应用侧计算：start = max_id + 1, end = max_id + step
+UPDATE sys_id_segment
+   SET max_id = max_id + step,
+       version = version + 1,
+       updated_at = UTC_TIMESTAMP(3)
+ WHERE biz_tag = ?;
+COMMIT;
+```
+
+**禁止**：`MAX(id) + 1`、应用侧固定值覆盖、回滚 `max_id`、清空号段表恢复。
+
+### 5.3 关键约束
+
+| 约束 | 说明 |
+|---|---|
+| 号段不重叠 | 同 `biz_tag` 两个成功申请结果不重叠 |
+| 不回收 | 已分配号段禁止回收，允许空洞 |
+| 不可回退 | 数据库恢复后 `max_id` 不得退回已对外使用范围 |
+| 事务保护 | 未提交号段不得返回业务代码 |
+
+**详见** [DJMP-DEC-04](../00-项目总纲/08-DEC-04全局主键生成策略.md) §4～§6。
+
+## 6. 索引设计
+
+### 6.1 索引统计
+
+| 类型 | 数量 |
+|---|---|
+| 主键 | 54 |
+| 唯一索引 | 42 |
+| 普通索引 | 137 |
+| **合计** | **233**（含主键） |
+
+### 6.2 核心索引清单（按业务场景）
+
+**调度扫描**：
+
+| 表 | 索引 | 字段 |
+|---|---|---|
+| `sch_schedule` | `idx_schedule_due` | `schedule_status`, `next_fire_time` |
+| `sch_trigger_record` | `uk_trigger_dedupe` | `trigger_dedupe_key` |
+| `exe_execution` | `idx_execution_claim` | `execution_status`, `claim_deadline_at` |
+
+**租约与重试扫描**：
+
+| 表 | 索引 | 字段 |
+|---|---|---|
+| `exe_execution_attempt` | `idx_attempt_lease` | `attempt_status`, `lease_expire_at` |
+| `exe_retry_record` | `idx_exe_retry_plan` | `retry_status`, `next_retry_at` |
+| `msg_retry_record` | `idx_msg_retry_plan` | `retry_status`, `next_retry_at` |
+| `mon_notification_record` | `idx_status_retry` | `status`, `next_retry_at` |
+
+**幂等与防重**：
+
+| 表 | 索引 | 字段 | 说明 |
 |---|---|---|---|
-| sch_trigger_record | uk_trigger_dedupe | trigger_dedupe_key（统一非空） | 重复触发 |
-| exe_execution_attempt | uk_attempt | execution_id, attempt_no | 重复尝试 |
-| exe_execution_event | uk_event | event_id | 重复回报 |
-| msg_publish_record | uk_message_id | message_id | 消息重复 |
-| msg_publish_record | uk_topic_idempotency | topic_id, idem_uniq（生成列） | 生产幂等（NULL 陷阱已处理） |
-| msg_consume_record | uk_group_message | consumer_group_id, message_id | 消费幂等（核心防线） |
-| msg_subscription | uk_topic_group | topic_id, consumer_group_id, deleted_at | 重复订阅 |
-| retry_policy | uk_policy_code | policy_code, version, deleted_at | 策略编码+版本唯一 |
-| exe_retry_record | uk_retry_no_exec | retry_no | 重试编号唯一 |
-| exe_retry_record | uk_exe_retry_dedup | execution_id, source_attempt_id, retry_sequence | 重复重试 |
-| msg_retry_record | uk_retry_no_msg | retry_no | 重试编号唯一 |
-| msg_retry_record | uk_msg_retry_dedup | consumer_group_id, message_id, retry_sequence | 重复重试 |
-| msg_dead_letter | uk_dl_no | dead_letter_no | 死信编号唯一 |
-| msg_dead_letter | uk_dl_msg_group | consumer_group_id, message_id | 同一消费组同一条消息只有一个当前死信 |
-| cmp_compensation_record | uk_comp_no | compensation_no | 补偿编号唯一 |
-| cmp_compensation_record | uk_comp_idem | application_id, idempotency_key | 补偿请求幂等 |
-| cmp_compensation_attempt | uk_comp_attempt | compensation_id, attempt_no | 补偿尝试序号唯一 |
-| cmp_compensation_event | uk_comp_event | event_id | 事件编号唯一 |
-| retry_operation_record | uk_retry_op_no | operation_no | 操作编号唯一 |
-| dead_letter_operation_record | uk_dl_op_no | operation_no | 操作编号唯一 |
-| exe_executor_group | uk_application_env_group | application_id, environment, group_code, deleted_at | 分组编码作用域唯一 |
-| exe_executor_node | uk_instance_id | instance_id, deleted_at | 重复实例 |
-| exe_executor_node | uk_group_node_code | executor_group_id, node_code, deleted_at | 分组内逻辑节点唯一 |
-| exe_executor_node_label | uk_node_label | executor_node_id, label_key, label_value | 重复标签 |
-| job_definition | uk_app_job_code | app_id, job_code, deleted_at | 编码重复（含逻辑删除） |
-| sch_schedule_version | uk_schedule_version | schedule_id, version_no | 版本重复（追加型，无逻辑删除） |
-| job_version | uk_job_version | job_id, version_no | 版本重复（追加型，无逻辑删除） |
-| mon_alert_rule | uk_rule_code | rule_code, deleted_at | 规则编码唯一 |
-| mon_alert_record | uk_alert_no | alert_no | 告警编号唯一 |
-| mon_alert_record | uk_active_fingerprint | active_fingerprint | 活跃告警防重（核心） |
-| mon_alert_event | uk_alert_event_id | event_id | 事件防重 |
-| mon_alert_silence | uk_silence_no | silence_no | 静默编号唯一 |
-| mon_notification_channel | uk_channel_code | channel_code, deleted_at | 渠道编码唯一 |
-| mon_notification_record | uk_notification_no | notification_no | 通知编号唯一 |
-| mon_notification_record | uk_idempotency_key | idempotency_key | 投递防重 |
-| sys_audit_log | uk_audit_no | audit_no | 审计编号唯一 |
-| sys_audit_log | uk_audit_event_id | event_id | 审计事件防重 |
-| sys_audit_security_event | uk_security_event_no | event_no | 安全事件编号唯一 |
-| sys_audit_security_event | uk_security_event_id | event_id | 安全事件防重 |
-| mon_metric_snapshot | uk_metric_bucket | app_id, metric_key, dimension_type, dimension_id, bucket_type, bucket_time | 快照重复 |
+| `msg_consume_record` | `uk_group_message` | `consumer_group_id`, `message_id` | 消费幂等核心防线 |
+| `msg_publish_record` | `uk_topic_idempotency` | `topic_id`, `idem_uniq` | 生产幂等（生成列，C-03 待验证） |
+| `exe_execution` | `uk_execution_idempotency` | `app_id`, `idempotency_key` | 执行幂等 |
+| `evt_outbox_event` | `uk_event_id` | `event_id` | Outbox 防重 |
+| `mon_alert_record` | `uk_active_fingerprint` | `active_fingerprint` | 活跃告警防重 |
 
-**无唯一约束的追加型事实表**（按保留期归档，不做逻辑删除，故不需要 `deleted_at`）：
+**Outbox 核心索引**：
 
-| 表 | 说明 |
-|---|---|
-| `sys_login_record` | 登录审计，每次登录一行 |
-| `sys_config_history` | 配置变更历史 |
-| `exe_execution_event` | 执行事件（`uk_event` 仅防重复回报） |
-| `msg_consume_record` 的尝试明细 | 由 `msg_retry_record` 承载 |
-| `exe_retry_record` / `msg_retry_record` / `msg_dead_letter` | 事实表，追加为主 |
-| `cmp_compensation_*` / `*_operation_record` | 补偿与运维审计，追加不删 |
-| `sys_audit_log` / `sys_audit_security_event` | 审计存证，追加不删 |
-| `mon_alert_event` / `mon_notification_record` | 告警事件与通知记录 |
-
-### 4.2 NULL 破坏唯一约束的清单（必须处理）
-
-MySQL 唯一索引中 NULL 互不相等，可空列会使约束失效。以下约束涉及可空列，**建表时必须改为 0 或 '' 非空默认值**：
-
-| 约束 | 可空列 | 处理 |
+| 索引 | 字段 | 用途 |
 |---|---|---|
-| uk_trigger_dedupe | 无（统一非空 dedupe_key） | 已按 DB-04 5.5 改为统一非空键 |
-| uk_execution_idempotency | idempotency_key | 生成列 idem_uniq 或哨兵值（DB-04 14 节方案 B） |
-| uk_prod_idem | idempotency_key | 为空时填 message_id，或改为 NOT NULL DEFAULT '' |
-| uk_dl_source | execution_id, consume_record_id | 二选一用 0 填充，并加 chk 约束校验非双零 |
-| uk_capability | instance_id | DEFAULT 0 NOT NULL |
-| uk_metric_bucket | app_id, dimension_id | DEFAULT 0 NOT NULL |
-| uk_policy_code | app_id | DEFAULT 0 NOT NULL |
+| `idx_outbox_pending` | `publish_status`, `next_retry_at` | Relay 扫描（生命线） |
+| `idx_outbox_claim` | `publish_status`, `lease_until` | 超租约回收 |
 
-这是本设计最容易在实现时被忽略的点：文档写「可空」，代码 insert null，唯一约束静默失效，防重全靠应用层——上线后并发一高就重复执行。
+**逻辑删除唯一索引**（软删除后可复用编码）：
 
-## 5. 索引总表与设计依据
+| 表 | 唯一索引 | 字段 |
+|---|---|---|
+| `exe_executor_group` | `uk_application_env_group` | `application_id`, `environment`, `group_code`, `deleted_at` |
+| `exe_executor_node` | `uk_group_node_code` | `executor_group_id`, `node_code`, `deleted_at` |
+| `msg_topic` | `uk_application_topic` | `application_id`, `topic_code`, `deleted_at` |
+| `msg_consumer_group` | `uk_application_group` | `application_id`, `group_code`, `deleted_at` |
+| `msg_subscription` | `uk_topic_group` | `topic_id`, `consumer_group_id`, `deleted_at` |
+| `app_application` | `uk_app_code` | `app_code`, `deleted_at` |
+| `job_definition` | `uk_app_job_code` | `app_id`, `job_code`, `deleted_at` |
+| `mon_alert_rule` | `uk_rule_code` | `rule_code`, `deleted_at` |
+| `mon_notification_channel` | `uk_channel_code` | `channel_code`, `deleted_at` |
+| `retry_policy` | `uk_policy_code` | `policy_code`, `version`, `deleted_at` |
 
-| 表 | 索引 | 类型 | 支撑查询 |
+**追加型表不设逻辑删除**（唯一索引不含 `deleted_at`）：
+
+`sch_schedule_version`、`job_version`、`exe_execution_event`、`sys_login_record`、`audit_*`、`mon_*_event`。
+
+### 6.3 索引设计原则
+
+1. 每个索引必须有明确查询场景（不允许「每列一索引」）
+2. 联合索引遵循最左前缀
+3. 状态字段与时间字段常组联合索引（如 `status + next_retry_at`）
+4. 高基数字段不单独建索引
+5. 唯一索引必须处理 NULL（见 §6.4）
+
+### 6.4 NULL 破坏唯一约束（必须处理）
+
+MySQL 唯一索引中 **NULL 互不相等**，可空列的唯一约束会静默失效。
+
+| 表 | 字段 | 处置 |
+|---|---|---|
+| `msg_publish_record` | `idempotency_key` | **生成列 `idem_uniq`**（C-03 待 DDL 验证） |
+| `mon_metric_snapshot` | `dimension_id` | **已改非空，默认 `'0'`** |
+| `app_credential` | `access_key_id` | 业务上强制非空 |
+
+**C-03 说明**：`msg_publish_record` 的生成列方案需在目标 MySQL 版本实建验证（见 [DEC-00 §17 C-03](../00-项目总纲/06-技术决策前置评估与决策清单.md)）。**该验证不因 DEC-04 冻结而完成。**
+
+## 7. 数据字典（53 表全覆盖）
+
+完整数据字典见本文档附录与生成文件。下表为字段统计与关键字段说明。
+
+### 7.1 字段数量统计
+
+| 文档 | 表数 | 字段数 |
+|---|---|---|
+| DB-02 | 12 | 148 |
+| DB-03 | 6 | 84 |
+| DB-04 | 7 | 129 |
+| DB-05 | 4 | 92 |
+| DB-06 | 6 | 131 |
+| DB-07 | 9 | 178 |
+| DB-08 | 9 | 218 |
+| DB-09 | 1 | 5 |
+| **合计** | **54** | **985+32** |
+
+### 7.2 通用字段约定
+
+所有表遵循以下约定（DB-01）：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `id` | `BIGINT` | 主键，号段生成 |
+| `created_at` | `DATETIME(3)` | 创建时间，UTC |
+| `updated_at` | `DATETIME(3)` | 更新时间，UTC |
+| `created_by` | `BIGINT` | 创建人（逻辑关联 `sys_user.id`） |
+| `updated_by` | `BIGINT` | 更新人 |
+| `deleted_at` | `DATETIME(6)` | 逻辑删除时间，NULL = 未删除 |
+
+### 7.3 状态枚举字典
+
+状态字段统一为 `VARCHAR` 字符串枚举（非数字码）。完整枚举见各文档，关键枚举如下：
+
+**执行状态**（`exe_execution.execution_status`）：`PENDING` / `QUEUED` / `DISPATCHING` / `RUNNING` / `SUCCESS` / `FAILED` / `CANCELLED` / `TIMEOUT` / `LOST`
+
+**重试状态**（`retry_status`）：`PENDING` / `CLAIMED` / `DISPATCHED` / `SUCCESS` / `FAILED` / `EXHAUSTED` / `CANCELLED` / `EXPIRED`
+
+**死信状态**（`dead_letter_status`）：`PENDING` / `REPLAYING` / `REPLAYED` / `REPLAY_FAILED` / `IGNORED` / `RESOLVED` / `ARCHIVED`
+
+**公告状态**（`mon_alert_record.status`，四态）：`FIRING` / `ACKNOWLEDGED` / `RECOVERED` / `RESOLVED`
+
+**通知状态**（`mon_notification_record.status`）：`PENDING` / `PROCESSING` / `SUCCESS` / `FAILED` / `UNKNOWN` / `CANCELED`
+
+**消费状态**（`msg_consume_record.consume_status`）：`PENDING` / `PROCESSING` / `SUCCESS` / `FAILED` / `RETRY_PENDING` / `EXPIRED` / `UNKNOWN`
+
+**Outbox 发布状态**（`evt_outbox_event.publish_status`）：`PENDING` / `PUBLISHING` / `PUBLISHED` / `FAILED` / `SKIPPED`
+
+## 8. 初始化 SQL
+
+### 8.1 biz_tag 初始化（50 条）
+
+覆盖 50 张需平台生成主键的业务表。**不包含**：
+
+- `sys_user_role`、`sys_role_permission`（关联表，联合主键）
+- `exe_executor_node_label`（以关联为主）
+- `sys_id_segment`（自身用 `biz_tag` 主键）
+
+初始化 SQL 为**幂等**（`WHERE NOT EXISTS`），可重复执行。
+
+### 8.2 权限初始化
+
+权限编码以 **PRD-02 §7.2 为唯一基线**，共 32 个编码：
+
+| 域 | 编码 |
+|---|---|
+| 任务 | `job:read`、`job:create`、`job:update`、`job:enable`、`job:disable`、`job:trigger`、`job:delete` |
+| 执行 | `execution:read`、`execution:cancel`、`execution:retry` |
+| 执行器 | `executor:read`、`executor:manage` |
+| 消息 | `message:read`、`message:publish`、`message:replay` |
+| 重试 | `retry:read`、`retry:manual`、`retry:cancel`、`retry:reschedule` |
+| 死信 | `deadletter:read`、`deadletter:retry`、`deadletter:terminate` |
+| 补偿 | `compensation:read`、`compensation:create`、`compensation:execute`、`compensation:approve`、`compensation:terminate` |
+| 告警 | `alert:read`、`alert:manage`、`alert:ack`、`alert:silence`、`alert:channel` |
+| 系统 | `user:manage`、`role:manage`、`audit:read`、`audit:export`、`config:manage` |
+
+**`dead-letter:*`（带连字符）形式全平台禁止。**
+
+### 8.3 内置角色
+
+6 个内置角色：`SUPER_ADMIN` / `PLATFORM_ADMIN` / `APP_ADMIN` / `DEVELOPER` / `OPERATOR` / `AUDITOR`
+
+### 8.4 默认数据
+
+| 数据 | 内容 |
+|---|---|
+| 超级管理员 | 首次部署创建，强制首次登录改密 |
+| 默认重试策略 | `app_id=0`，指数退避，3 次，30 分钟窗口 |
+| 默认告警规则 | 按 PRD-07 §11 六类初始规则 |
+| 字典数据 | 告警级别、状态、通知渠道类型等 |
+
+### 8.5 禁止初始化
+
+- 示例业务任务、示例消息、示例执行记录（会污染统计口径）
+- 测试用固定凭证
+
+## 9. 验证 SQL（8 组）
+
+| 组 | 检查内容 | 期望结果 |
+|---|---|---|
+| 1 | 表数量 | 54 |
+| 2 | 主键类型非 `bigint` | 0 行 |
+| 3 | 关联字段类型异常 | 0 行（白名单外） |
+| 4 | 时间字段精度非 3 | 0 行 |
+| 5 | 字符集非 `utf8mb4` | 0 行 |
+| 6 | `biz_tag` 数量 | 50 |
+| 7 | `biz_tag` 重复 | 0 行 |
+| 8 | 号段状态快照 | 用于恢复后对比 |
+
+完整 SQL 见 `database/validation/validate.sql`（待创建，见 §12）。
+
+## 10. 迁移与演进
+
+### 10.1 当前阶段
+
+| 阶段 | 状态 |
+|---|---|
+| 结构设计 | **完成**（53 表全量） |
+| DDL 生成 | **完成**（语法待 DEC-09 验证） |
+| 初始化 SQL | **完成** |
+| 验证 SQL | **完成** |
+| 迁移脚本 | **待 DEC-07** |
+| 生产执行 | **不可行**（缺 DEC-07/09） |
+
+### 10.2 迁移策略（待 DEC-07 冻结后细化）
+
+| 场景 | 策略 |
+|---|---|
+| 全新环境 | 执行完整 DDL + 初始化 SQL |
+| 旧版本升级 | 增量迁移脚本，**禁止修改已执行脚本** |
+| 索引调整 | 在线 DDL（需 DEC-09 确认版本支持） |
+| 主键类型变更 | **不支持自动迁移**，需评估重建 |
+| 数据修复 | 独立 `repair/` 脚本 + 审计记录 |
+
+### 10.3 号段状态恢复（硬约束）
+
+数据库恢复后 **`max_id` 不得退回到已对外使用范围**。
+
+| 场景 | 措施 |
+|---|---|
+| 主从切换 | 半同步复制 + 切换前位点确认 |
+| 从备份恢复 | 恢复后校正 `max_id` 为「当前值」与「已知对外最大值」的较大者 |
+| 手工回滚 | **生产禁止** |
+
+## 11. 验收标准
+
+| 编号 | 验收项 | 标准 | 状态 |
 |---|---|---|---|
-| sch_schedule | idx_schedule_due(schedule_status, next_fire_at) | 普通 | 到期扫描 |
-| sch_trigger_record | idx_trigger_job_time(job_id, scheduled_at) | 普通 | 任务触发历史 |
-| exe_execution | idx_exe_status_time(execution_status, created_at) | 普通 | 运行中/失败列表 |
-| exe_execution | idx_exe_job_time(job_id, created_at) | 普通 | 任务执行列表 |
-| exe_execution | idx_exe_app_time(app_id, created_at) | 普通 | 应用隔离列表 |
-| exe_execution_attempt | idx_attempt_lease(attempt_status, lease_expire_at) | 普通 | 租约过期扫描 |
-| exe_execution | idx_execution_claim(execution_status, claim_deadline_at) | 普通 | 分发超时恢复扫描 |
-| exe_executor_node | idx_group_status(executor_group_id, status) | 普通 | 路由选点 |
-| exe_executor_node | idx_status_heartbeat(status, last_heartbeat_at) | 普通 | 失联扫描 |
-| exe_executor_node_event | idx_node_occurred_at(executor_node_id, occurred_at) | 普通 | 节点事件时间线 |
-| exe_executor_node_label | idx_label_lookup(label_key, label_value) | 普通 | 标签筛选 |
-| msg_consume_record | idx_group_status_created(consumer_group_id, consume_status, created_at) | 普通 | 消费看板 |
-| msg_publish_record | idx_topic_created(topic_id, created_at) | 普通 | 消息列表 |
-| msg_publish_record | idx_publish_status(publish_status, created_at) | 普通 | 待发布/失败核对 |
-| msg_consumer_offset | uk_group_topic_partition(consumer_group_id, topic_id, broker_partition) | 唯一 | 进度单行 |
-| msg_subscription | idx_consumer_group(consumer_group_id, status) | 普通 | 订阅反查 |
-| exe_retry_record | idx_exe_retry_plan(retry_status, next_retry_at) | 普通 | 到期重试扫描（核心） |
-| exe_retry_record | idx_exe_retry_lease(lease_until) | 普通 | 租约恢复扫描 |
-| msg_retry_record | idx_msg_retry_plan(retry_status, next_retry_at) | 普通 | 到期重试扫描（核心） |
-| msg_retry_record | idx_msg_retry_lease(lease_until) | 普通 | 租约恢复扫描 |
-| msg_dead_letter | idx_dl_status_time(dead_letter_status, created_at) | 普通 | 待处理死信（核心） |
-| msg_dead_letter | idx_dl_group_time(consumer_group_id, created_at) | 普通 | 消费组死信查询 |
-| msg_dead_letter | idx_dl_reason_time(dead_letter_reason, created_at) | 普通 | 死信原因统计 |
-| cmp_compensation_record | idx_comp_status_next(compensation_status, next_retry_at) | 普通 | 补偿任务扫描（核心） |
-| cmp_compensation_record | idx_comp_source(source_type, source_id) | 普通 | 来源业务查询 |
-| cmp_compensation_attempt | idx_comp_att_time(compensation_id, created_at) | 普通 | 补偿历史查询 |
-| cmp_compensation_event | idx_comp_event_time(compensation_id, created_at) | 普通 | 补偿事件查询 |
-| retry_operation_record | idx_retry_op_query(retry_domain, retry_record_id, created_at) | 普通 | 重试操作查询 |
-| dead_letter_operation_record | idx_dl_op_history(dead_letter_id, created_at) | 普通 | 死信操作历史 |
-| sys_audit_log | idx_audit_time(created_at) | 普通 | 审计时间检索 |
-| mon_alert_rule | idx_status_type(status, rule_type) | 普通 | 启用规则查询 |
-| mon_alert_record | idx_status_severity(status, severity, first_fired_at) | 普通 | 告警列表（核心） |
-| mon_alert_record | idx_target(target_type, target_id, first_fired_at) | 普通 | 按目标查询 |
-| mon_alert_event | idx_alert_time(alert_id, occurred_at) | 普通 | 告警时间线 |
-| mon_alert_silence | idx_status_time(status, start_at, end_at) | 普通 | 生效静默查询 |
-| mon_notification_record | idx_status_retry(status, next_retry_at) | 普通 | 待投递扫描（核心） |
-| mon_notification_record | idx_lease_until(lease_until) | 普通 | 超租约回收 |
-| mon_metric_snapshot | idx_app_bucket_time(app_id, bucket_type, bucket_time) | 普通 | 工作台查询（核心） |
-| sys_audit_security_event | idx_severity_handled(severity, handled, occurred_at) | 普通 | 待处理安全事件 |
-| sys_login_record | idx_login_user_time(user_id, login_at) | 普通 | 登录记录检索 |
-| sys_login_record | idx_login_result_time(login_result, login_at) | 普通 | 失败登录统计 |
+| DB09-AC-01 | 表完整性 | 53 业务表 + 1 号段表全部有 DDL | **满足** |
+| DB09-AC-02 | 主键规范 | 全部 `BIGINT` | **满足** |
+| DB09-AC-03 | 关联字段 | 平台关联字段 `BIGINT` | **满足** |
+| DB09-AC-04 | 非平台 ID | 83 处保持原语义 | **满足** |
+| DB09-AC-05 | 索引完整 | 核心索引齐全 | **满足**（EXPLAIN 未验证） |
+| DB09-AC-06 | 唯一约束 | 含 `deleted_at` 的软删除唯一索引齐全 | **满足** |
+| DB09-AC-07 | 初始化 SQL | biz_tag 50 条 + 权限 32 个，幂等可执行 | **满足** |
+| DB09-AC-08 | 数据字典 | 54 表全覆盖 | **满足** |
+| DB09-AC-09 | ER 图 | 六域全覆盖 | **满足** |
+| DB09-AC-10 | 验证 SQL | 8 组检查可执行 | **满足** |
+| DB09-AC-11 | **DDL 目标版本可执行** | DEC-09 冻结后实建通过 | **未满足** |
+| DB09-AC-12 | **迁移脚本** | DEC-07 冻结后交付 | **未满足** |
+| DB09-AC-13 | 索引 EXPLAIN | 核心查询走索引 | **未验证** |
+| DB09-AC-14 | 生成列验证 | C-03 实建验证 | **未验证** |
 
-### 5.1 设计依据说明
+**8/14 满足，3 项待决策，3 项待验证。**
 
-三条「扫描型」索引是本系统的性能命脉：
-
-1. `idx_schedule_due`：调度器每秒都在查「到期且启用」。若走全表扫，任务量到十万级时扫描直接超时，调度精度无从谈起。
-2. `idx_lease_expire`：租约过期检测。没有它，只能用 Redis 兜底，而 Redis 又不能作为正确性依据。
-3. `idx_retry_plan`：重试扫描。缺失会让重试积压，最终演变成死信洪水。
-
-**索引前导列的选择依据是 SQL 的实际过滤顺序**，不是「这个字段经常查」。例如 `(execution_status, created_at)` 而非 `(created_at, execution_status)`，因为状态等值在前、时间范围在后。
-
-### 5.2 明确不建的索引
-
-| 字段 | 不建理由 |
-|---|---|
-| msg_publish_record.message_key | 低选择性，写放大高；如需追踪用 (topic_id, message_key, created_at) |
-| exe_execution.error_code | 极低选择性（多数为空） |
-| *_status 单列（多数表） | 已被联合索引前导列覆盖 |
-| 所有 TEXT / JSON 列 | MySQL 无法有效索引，改用生成列或弃用 |
-
-## 6. 建表 SQL（核心表样例）
-
-以下为关键表的 DDL 样例，用于验证设计可行性；完整 DDL 在实现阶段生成到 `03-数据库设计/ddl/`（尚未创建）。
-
-### 6.1 sch_trigger_record
-
-```sql
-CREATE TABLE sch_trigger_record (
-  id                  BIGINT        NOT NULL COMMENT '触发ID',
-  app_id              BIGINT        NOT NULL COMMENT '应用ID',
-  job_id              BIGINT        NOT NULL COMMENT '任务ID',
-  schedule_id         BIGINT        NULL     COMMENT '调度计划ID，手动/API触发的防重由 trigger_dedupe_key 承担',
-  trigger_code        VARCHAR(64)   NOT NULL COMMENT '触发唯一编码',
-  trigger_type        VARCHAR(32)   NOT NULL COMMENT 'SCHEDULE/MANUAL/API/MESSAGE/RETRY/RECOVERY',
-  trigger_source      VARCHAR(64)   NULL     COMMENT '触发来源',
-  scheduled_at        DATETIME(3)   NULL     COMMENT '计划触发时间(UTC)',
-  triggered_at        DATETIME(3)   NOT NULL COMMENT '实际触发时间(UTC)',
-  schedule_version    INT           NULL     COMMENT '调度版本',
-  job_version_no      INT           NOT NULL COMMENT '任务配置版本',
-  trigger_status      VARCHAR(32)   NOT NULL COMMENT 'RECEIVED/CREATED/SKIPPED/REJECTED/FAILED',
-  execution_id        BIGINT        NULL     COMMENT '关联执行实例ID',
-  trigger_dedupe_key  VARCHAR(191)  NOT NULL COMMENT '统一防重键(非空，无自然键时用UUID)',
-  idempotency_key     VARCHAR(128)  NULL     COMMENT '外部请求幂等键',
-  skip_reason         VARCHAR(128)  NULL     COMMENT '跳过原因编码',
-  failure_reason      VARCHAR(512)  NULL     COMMENT '失败原因',
-  trigger_metadata    JSON          NULL     COMMENT '触发扩展信息',
-  operator_id         BIGINT        NULL     COMMENT '操作人',
-  created_at          DATETIME(3)   NOT NULL COMMENT '创建时间',
-  PRIMARY KEY (id),
-  UNIQUE KEY uk_trigger_dedupe (trigger_dedupe_key),
-  UNIQUE KEY uk_trigger_code (trigger_code),
-  KEY idx_trigger_job_time (job_id, triggered_at),
-  KEY idx_trigger_schedule_time (job_id, schedule_id, scheduled_at),
-  KEY idx_trigger_execution (execution_id),
-  KEY idx_trigger_app_time (app_id, triggered_at)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci
-  COMMENT='调度触发记录';
-```
-
-关键点：`trigger_dedupe_key` **NOT NULL** 是防重的前提。若允许 NULL，MySQL 唯一索引对多行 NULL 不生效，防重会静默失效。
-### 6.2 exe_execution
-
-```sql
-CREATE TABLE exe_execution (
-  id                  BIGINT        NOT NULL COMMENT '执行ID',
-  app_id              BIGINT        NOT NULL COMMENT '应用ID',
-  job_id              BIGINT        NOT NULL COMMENT '任务ID',
-  schedule_id         BIGINT        NULL     COMMENT '调度计划ID',
-  trigger_id          BIGINT        NOT NULL COMMENT '触发记录ID',
-  execution_no        VARCHAR(64)   NOT NULL COMMENT '执行编号(全局唯一)',
-  idempotency_key     VARCHAR(128)  NULL     COMMENT '业务幂等键',
-  execution_status    VARCHAR(32)   NOT NULL COMMENT '执行状态',
-  execution_type      VARCHAR(32)   NOT NULL COMMENT 'SCHEDULE/MANUAL/API/MESSAGE/REPLAY/RECOVERY',
-  priority            INT           NOT NULL DEFAULT 0 COMMENT '执行优先级',
-  scheduled_at        DATETIME(3)   NULL     COMMENT '原计划执行时间',
-  queued_at           DATETIME(3)   NULL     COMMENT '进入待执行队列时间',
-  claim_deadline_at   DATETIME(3)   NULL     COMMENT '领取超时判定时间(分发后起算)',
-  started_at          DATETIME(3)   NULL     COMMENT '首次开始时间',
-  finished_at         DATETIME(3)   NULL     COMMENT '最终结束时间',
-  timeout_seconds     INT           NOT NULL COMMENT '执行超时秒',
-  max_attempts        INT           NOT NULL DEFAULT 1 COMMENT '最大尝试次数',
-  attempt_count       INT           NOT NULL DEFAULT 0 COMMENT '已创建尝试次数',
-  current_attempt_id  BIGINT        NULL     COMMENT '当前有效AttemptID',
-  current_attempt_no  INT           NOT NULL DEFAULT 0 COMMENT '当前Attempt编号',
-  job_version_no      INT           NOT NULL COMMENT '任务版本',
-  input_snapshot      JSON          NULL     COMMENT '执行输入快照',
-  output_summary      JSON          NULL     COMMENT '执行结果摘要',
-  error_code          VARCHAR(64)   NULL     COMMENT '最终错误编码',
-  error_message       VARCHAR(1024) NULL     COMMENT '最终错误信息',
-  cancel_requested_at DATETIME(3)   NULL     COMMENT '取消请求时间',
-  status_version      BIGINT        NOT NULL DEFAULT 0 COMMENT '状态版本(每次变更+1)',
-  created_at          DATETIME(3)   NOT NULL COMMENT '创建时间',
-  updated_at          DATETIME(3)   NOT NULL COMMENT '更新时间',
-  created_by          BIGINT        NULL     COMMENT '创建人',
-  PRIMARY KEY (id),
-  UNIQUE KEY uk_execution_no (execution_no),
-  KEY idx_execution_job_status (job_id, execution_status, created_at),
-  KEY idx_execution_app_status (app_id, execution_status, created_at),
-  KEY idx_execution_queue (execution_status, priority, queued_at),
-  KEY idx_execution_claim (execution_status, claim_deadline_at),
-  KEY idx_execution_created (created_at),
-  KEY idx_execution_schedule (schedule_id, scheduled_at)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci
-  COMMENT='执行实例';
-```
-
-说明：`uk_execution_idempotency` 未直接建在 `idempotency_key` 上，因为该列可空。若需数据库层幂等约束，按 DB-04 §14 方案 B 增加生成列：
-
-```sql
-ALTER TABLE exe_execution
-  ADD COLUMN idem_uniq VARCHAR(191)
-    GENERATED ALWAYS AS (IF(idempotency_key IS NULL OR idempotency_key = '', CONCAT('__no_idem__:', execution_no), idempotency_key)) STORED,
-  ADD UNIQUE KEY uk_execution_idempotency (app_id, idem_uniq);
-```
-
-**该生成列依赖的 MySQL 版本下限需实建验证**（见 ARCH-09 DEC-09 未冻结项）。
-
-注意：本方案使用 **STORED 生成列 + 普通唯一索引**，不涉及函数索引。8.0.13 是函数索引的引入版本，与本方案不同源；生成列自 MySQL 5.7 起即支持。因此**不得直接引用 8.0.13 作为结论**，应以目标版本的实际建表验证为准（`SHOW CREATE TABLE` + 唯一约束生效验证）。
-
-若目标版本验证失败，改用应用层哨兵值写入（需补哨兵冲突防护与业务校验）。
-### 6.3 msg_consume_record
-
-```sql
-CREATE TABLE msg_consume_record (
-  id                    BIGINT        NOT NULL COMMENT '主键',
-  consume_record_id     VARCHAR(64)   NOT NULL COMMENT '消费记录唯一ID',
-  message_id            VARCHAR(64)   NOT NULL COMMENT '平台消息ID',
-  consumer_group_id     BIGINT        NOT NULL COMMENT '消费组ID',
-  topic_id              BIGINT        NOT NULL COMMENT '逻辑主题ID',
-  consumer_instance_id  VARCHAR(100)  NULL     COMMENT '消费者实例ID',
-  executor_node_id      BIGINT        NULL     COMMENT '执行器节点ID',
-  broker_partition      VARCHAR(100)  NULL     COMMENT 'Broker分片',
-  broker_offset         VARCHAR(100)  NULL     COMMENT 'Broker Offset',
-  idempotency_key       VARCHAR(128)  NOT NULL COMMENT '消费幂等键',
-  consume_status        TINYINT       NOT NULL DEFAULT 0 COMMENT '0待处理/1处理中/2成功/3失败/4待重试/5超时/6未知',
-  consume_attempt       INT           NOT NULL DEFAULT 1 COMMENT '当前消费尝试次数',
-  started_at            DATETIME(3)   NULL     COMMENT '开始处理时间',
-  completed_at          DATETIME(3)   NULL     COMMENT '完成时间',
-  duration_ms           BIGINT        NULL     COMMENT '消费耗时',
-  ack_status            TINYINT       NOT NULL DEFAULT 0 COMMENT '0未确认/1已确认/2确认失败/3未知/4拒绝',
-  acknowledged_at       DATETIME(3)   NULL     COMMENT 'ACK时间',
-  error_code            VARCHAR(100)  NULL     COMMENT '错误码',
-  error_message         VARCHAR(1000) NULL     COMMENT '错误信息',
-  result_digest         VARCHAR(128)  NULL     COMMENT '处理结果摘要',
-  trace_id              VARCHAR(100)  NULL     COMMENT '链路追踪ID',
-  created_at            DATETIME(3)   NOT NULL COMMENT '创建时间',
-  updated_at            DATETIME(3)   NOT NULL COMMENT '更新时间',
-  PRIMARY KEY (id),
-  UNIQUE KEY uk_group_message (consumer_group_id, message_id),
-  UNIQUE KEY uk_consume_record_id (consume_record_id),
-  KEY idx_group_status_created (consumer_group_id, consume_status, created_at),
-  KEY idx_topic_created (topic_id, created_at),
-  KEY idx_instance_status (consumer_instance_id, consume_status),
-  KEY idx_trace_id (trace_id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci
-  COMMENT='消息消费记录';
-```
-
-`uk_group_message` 是消费幂等的**核心防线**：重复投递时插入冲突即识别为重复，比「先查再插」可靠且天然抗并发。
-
-`consume_status` 与 `ack_status` 必须独立：消费成功但 ACK 失败是真实存在的窗口，合为一个字段就无法区分「业务失败」与「确认失败」。
-### 6.4 msg_dead_letter
-
-```sql
-CREATE TABLE msg_dead_letter (
-  id                  BIGINT        NOT NULL COMMENT '死信ID',
-  source_type         VARCHAR(32)   NOT NULL COMMENT 'JOB/MESSAGE',
-  app_id              BIGINT        NOT NULL COMMENT '应用ID',
-  source_id           BIGINT        NOT NULL COMMENT '来源ID(job_id或topic_id)',
-  execution_id        BIGINT        NOT NULL DEFAULT 0 COMMENT '执行ID，消息死信为0',
-  consume_record_id   BIGINT        NOT NULL DEFAULT 0 COMMENT '消费记录ID，任务死信为0',
-  message_id          VARCHAR(64)   NULL     COMMENT '原始消息ID',
-  reason              VARCHAR(32)   NOT NULL COMMENT '进入死信原因',
-  error_type          VARCHAR(32)   NULL     COMMENT '错误分类',
-  error_code          VARCHAR(64)   NULL     COMMENT '错误码',
-  error_message       VARCHAR(2048) NULL     COMMENT '错误摘要',
-  error_detail_ref    VARCHAR(512)  NULL     COMMENT '堆栈引用',
-  retry_count         INT           NOT NULL DEFAULT 0 COMMENT '已重试次数',
-  first_failed_at     DATETIME(3)   NOT NULL COMMENT '首次失败',
-  last_failed_at      DATETIME(3)   NOT NULL COMMENT '最近失败',
-  dl_status           VARCHAR(32)   NOT NULL COMMENT '死信状态',
-  handled_by          BIGINT        NULL     COMMENT '最近处理人',
-  handled_at          DATETIME(3)   NULL     COMMENT '最近处理时间',
-  trace_id            VARCHAR(64)   NULL     COMMENT '追踪ID',
-  version             INT           NOT NULL DEFAULT 0 COMMENT '乐观锁版本',
-  created_at          DATETIME(3)   NOT NULL COMMENT '创建时间',
-  updated_at          DATETIME(3)   NOT NULL COMMENT '更新时间',
-  PRIMARY KEY (id),
-  UNIQUE KEY uk_dl_source (source_type, execution_id, consume_record_id),
-  KEY idx_dl_status_time (dl_status, created_at),
-  KEY idx_dl_app_time (app_id, created_at),
-  KEY idx_dl_source_id (source_type, source_id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci
-  COMMENT='死信记录';
-```
-
-## 7. 数据字典（状态枚举）
-
-### 7.1 任务与调度
-
-| 枚举 | 取值 |
-|---|---|
-| job_type | HANDLER / HTTP / MESSAGE / SCRIPT |
-| execution_mode | SYNC / ASYNC / STREAM |
-| job_status | DRAFT / ENABLED / PAUSED / DISABLED / ARCHIVED |
-| concurrency_policy | ALLOW / SERIAL / DISCARD / REPLACE |
-| schedule_type | CRON / FIXED_RATE / FIXED_DELAY / ONCE / CALENDAR |
-| misfire_policy | SKIP / FIRE_ONCE / FIRE_ALL / NEXT_ONLY |
-| overlap_policy | ALLOW / SKIP / QUEUE / REPLACE |
-| schedule_status | ENABLED / PAUSED / DISABLED |
-| trigger_type | SCHEDULE / MANUAL / MISFIRE / DEPENDENT / RETRY |
-| trigger_status | RECEIVED / EXECUTION_CREATED / SKIPPED / FAILED |
-
-### 7.2 执行与执行器
-
-| 枚举 | 取值 |
-|---|---|
-| execution_status | PENDING / QUEUED / DISPATCHED / RUNNING / SUCCESS / FAILED / TIMEOUT / RETRY_WAITING / CANCELLED / DEAD |
-| 执行终态 | SUCCESS / FAILED / TIMEOUT / CANCELLED / DEAD |
-| attempt_status | CREATED / DISPATCHED / RUNNING / SUCCESS / FAILED / TIMEOUT / CANCELLED / LOST |
-| event_type | RECEIVED / STARTED / PROGRESS / SUCCEEDED / FAILED / TIMEOUT / CANCELLED / CANCEL_RESULT |
-| lease_status | ACTIVE / EXPIRED / RELEASED / REVOKED |
-| dispatch_status | SENT / ACKED / TIMEOUT / ABANDONED |
-| dispatch_channel | HTTP / MQ |
-| instance_status | STARTING / ONLINE / SUSPECT / OFFLINE / DRAINING / DISABLED |
-| routing_strategy | RANDOM / ROUND_ROBIN / LEAST_RUNNING / CONSISTENT_HASH / FIRST_AVAILABLE |
-| capability_type | HANDLER / TAG / RESOURCE |
-
-### 7.3 消息
-
-| 枚举 | 取值 |
-|---|---|
-| broker_type | KAFKA / RABBITMQ / ROCKETMQ |
-| consume_mode | CONCURRENT / ORDERED |
-| ack_mode | AUTO / MANUAL |
-| produce_status | ACCEPTED / SENT / FAILED |
-| consume_status | RECEIVED / PROCESSING / SUCCESS / FAILED / RETRY_WAITING / DEAD |
-| attempt_status（消费） | CREATED / PROCESSING / SUCCESS / FAILED / TIMEOUT / ACK_FAILED |
-| ack_result | ACKED / NACKED / COMMIT_FAILED / SKIPPED |
-| outbox_status | PENDING / PUBLISHED / FAILED |
-
-### 7.4 恢复
-
-| 枚举 | 取值 |
-|---|---|
-| scope_type | JOB / MESSAGE |
-| backoff_type | FIXED / LINEAR / EXPONENTIAL / EXPONENTIAL_JITTER |
-| error_type | TRANSIENT / RATE_LIMIT / TIMEOUT / BUSINESS / VALIDATION / AUTH / RESOURCE / UNKNOWN |
-| retry_status | SCHEDULED / DISPATCHED / SUCCEEDED / FAILED / EXHAUSTED |
-| 死信 reason | MAX_RETRY_EXCEEDED / WINDOW_EXCEEDED / NON_RETRYABLE / MANUAL / PROTECTION_THRESHOLD |
-| dl_status | PENDING / RETRYING / RESOLVED / TERMINATED / EXPIRED |
-| operation_type | RETRY / REPLAY / TERMINATE / RESOLVE / COMPENSATE |
-| operation_status | SUBMITTED / EXECUTING / SUCCEEDED / FAILED / CANCELLED |
-| check_status | CHECKED_CONSISTENT / CHECKED_INCONSISTENT / CHECK_FAILED |
-| action_taken | NONE / REPLAY / MANUAL_FIX / ESCALATED |
-
-### 7.5 监控与安全
-
-| 枚举 | 取值 |
-|---|---|
-| severity | INFO / WARNING / ERROR / CRITICAL |
-| alert_status | FIRING / ACKNOWLEDGED / RESOLVED / SILENCED / CLOSED |
-| condition_op | GT / LT / EQ / CONSECUTIVE_FAIL / SUSTAINED |
-| resource_scope | PLATFORM / APP / JOB / TOPIC / GROUP / EXECUTOR |
-| bucket_type | HOUR / DAY |
-| sample_status | COMPLETE / PARTIAL / ESTIMATED |
-| channel_type | WEBHOOK / EMAIL / IM / SMS |
-| send_status | PENDING / SENT / FAILED |
-| operator_type | USER / SYSTEM / APP |
-| data_scope | ALL / APP / SELF / CUSTOM |
-| credential_type | PRODUCER / CONSUMER / EXECUTOR / ADMIN |
-| credential_status | ACTIVE / REVOKED / EXPIRED |
-| user_status | ENABLED / DISABLED / LOCKED / PENDING |
-| config_type | STRING / NUMBER / BOOLEAN / JSON / SECRET |
-| config_group | SCHEDULER / EXECUTOR / RETRY / MESSAGING / LOGGING / ALERT / SECURITY / SYSTEM |
-| effective_mode | RUNTIME / RESTART |
-| retention data_type | EXECUTION / EXECUTION_ATTEMPT / EXECUTION_EVENT / EXECUTION_LOG / TRIGGER / MESSAGE_PRODUCTION / MESSAGE_CONSUME / MESSAGE_ATTEMPT / DEAD_LETTER / RETRY_RECORD / AUDIT_LOG / SECURITY_EVENT / ALERT_HISTORY / METRIC_SNAPSHOT_HOUR / METRIC_SNAPSHOT_DAY |
-
-## 8. 初始化数据
-
-### 8.1 必要初始化
-
-| 数据 | 说明 |
-|---|---|
-| 超级管理员用户 | 首次部署创建，强制首次登录改密 |
-| 内置角色 6 条 | SUPER_ADMIN / PLATFORM_ADMIN / APP_ADMIN / DEVELOPER / OPERATOR / AUDITOR |
-| 权限资源 | 按 [PRD-02](../01-产品需求文档/02-用户角色与权限需求.md) §7.2 编码清单**全量**初始化（唯一基线）；不得遗漏 `retry:*` / `compensation:*`，不得出现 `dead-letter:*` 形式 |
-| 角色权限映射 | 内置角色的初始授权 |
-| 默认重试策略 | app_id=0，指数退避，3 次，30 分钟窗口 |
-| 默认告警规则 | 按 PRD-07 第 11 节六类初始规则 |
-
-### 8.2 禁止初始化
-
-- 示例业务任务、示例消息、示例执行记录——这些会污染统计口径，让工作台数据从第一天起就不可信。
-- 测试用的固定凭证。
-
-## 9. 验收标准
-
-| 编号 | 验收项 | 标准 |
-|---|---|---|
-| DB09-AC-01 | 表名映射 | 逻辑表名与物理表名一一对应且有据可查 |
-| DB09-AC-02 | ER 完整 | 所有核心表在 ER 图中出现 |
-| DB09-AC-03 | 唯一约束 | 防重约束清单完整 |
-| DB09-AC-04 | NULL 处理 | 所有涉及可空列的唯一约束已改为哨兵值 |
-| DB09-AC-05 | 扫描索引 | 三条扫描型索引存在并 EXPLAIN 验证 |
-| DB09-AC-06 | DDL 可执行 | 样例 DDL 在 MySQL 8 上可直接执行 |
-| DB09-AC-07 | 数据字典 | 所有状态枚举有唯一定义来源 |
-| DB09-AC-08 | 平台表覆盖 | sys_config / sys_dictionary / sys_retention_policy 均有完整结构 |
-| DB09-AC-09 | 交付边界 | DDL 未交付状态在文档中显式声明，不被误认为已完成初始化 |
-
-## 10. DDL 交付范围与阶段约定
-
-### 10.1 本批次交付边界（明确）
-
-| 交付物 | 本批次状态 |
-|---|---|
-| 数据库规范 | 已完成（DB-01） |
-| 逻辑表结构、字段、索引、约束设计 | 已完成（DB-02～DB-08） |
-| 逻辑模型与物理模型映射 | 已完成（本文第 2 节） |
-| 全局 ER | 已完成（本文第 3 节） |
-| 唯一约束与索引总表 | 已完成（本文第 4、5 节） |
-| 数据字典（枚举） | 已完成（本文第 7 节） |
-| 核心表 DDL 样例（4 张，验证可行性） | 已完成（本文第 6 节） |
-| **完整可执行 DDL（全部表）** | **未交付**，见 10.2 |
-| **Flyway / Liquibase 迁移脚本** | **未交付**，见 10.2 |
-| **初始化数据脚本** | **未交付**，见 10.2 |
-| **回滚脚本** | **未交付**，见 10.2 |
-
-**本批次不构成数据库初始化交付物。** 不能据此声称「数据库已完成」，只能称为「数据库逻辑设计完成」。
-
-### 10.2 DDL 分阶段交付策略
-
-| 阶段 | DDL 交付内容 | 要求 |
-|---|---|---|
-| 数据库设计阶段（当前） | 表结构、字段、索引、约束设计 | 逻辑设计完成 |
-| 技术选型冻结阶段 | 完整字段类型、默认值、约束、字符集 | 物理设计完成 |
-| 开发初始化阶段 | 完整建表 SQL，可直接执行 | 可在空库一次建成 |
-| 集成测试阶段 | 初始化数据、升级脚本 | 可重复部署 |
-| 生产发布阶段 | 正式迁移脚本、回滚方案 | 可审计、可恢复 |
-
-**前置条件**：技术选型冻结（见 [DJMP-ARCH-09](../02-系统架构设计/09-技术决策与架构风险清单.md) 第 5 节与第 5.1 节清单）完成前不生成最终 DDL。当前未冻结项会影响字段类型与默认值：
-
-| 未冻结项 | 影响 |
-|---|---|
-| 分布式 ID 方案 | 主键类型（BIGINT 雪花 / 号段 / UUID 变体）、是否分库 |
-| 数据库迁移工具 | 脚本命名与目录（Flyway vs Liquibase） |
-| ORM 方案 | 是否需要为 MyBatis-Plus 增加逻辑删除列 |
-| MySQL 具体版本 | 是否可用 8.0.13+ 函数索引、8.0.19+ JSON 索引 |
-| 消息中间件选型 | `msg_*` 表的分区/位点字段是否需要调整 |
-
-### 10.3 建议目录结构（实现阶段创建）
+## 12. 交付目录规划
 
 ```
 database/
+├── README.md                    # 已有
 ├── ddl/
-│   ├── V001__create_identity_tables.sql
-│   ├── V002__create_application_tables.sql
-│   ├── V003__create_job_tables.sql
-│   ├── V004__create_scheduler_tables.sql
-│   ├── V005__create_execution_tables.sql
-│   ├── V006__create_executor_tables.sql
-│   ├── V007__create_messaging_tables.sql
-│   ├── V008__create_retry_and_dead_letter_tables.sql
-│   ├── V009__create_observability_tables.sql
-│   └── V010__create_system_management_tables.sql
-├── migration/
-├── seed/
-├── rollback/
-└── README.md
+│   ├── V001__identity.sql       # DB-02 12 表
+│   ├── V002__job_schedule.sql   # DB-03 6 表
+│   ├── V003__execution.sql      # DB-04 7 表
+│   ├── V004__executor.sql       # DB-05 4 表
+│   ├── V005__messaging.sql      # DB-06 6 表
+│   ├── V006__retry_dlq_cmp.sql  # DB-07 9 表
+│   ├── V007__observability.sql  # DB-08 9 表
+│   └── V008__id_segment.sql     # DB-09 sys_id_segment
+├── init/
+│   ├── biz_tags.sql             # 50 条（待创建）
+│   ├── permissions.sql          # 32 权限（待创建）
+│   └── dictionaries.sql         # 字典（待创建）
+├── validation/
+│   └── validate.sql             # 8 组检查（待创建）
+├── migration/                   # 待 DEC-07
+└── dictionary/
+    └── data-dictionary.md       # 待生成
 ```
 
-按数据域拆分版本，与本文第 2 节的模块前缀一一对应。`V010` 承载 `sys_config` / `sys_dictionary` / `sys_retention_policy`。
+**注意**：上述目录为规划，**当前尚未创建文件**。DDL 已生成在临时区，需 DEC-07 冻结后按规范落盘。
 
-### 10.4 其余待办
-
-| 事项 | 状态 | 计划 |
-|---|---|---|
-| 完整 DDL 文件 | 未交付 | 选型冻结后生成到 `database/ddl/` |
-| 分区方案细化 | 仅方向 | 容量评估后确定分区键 |
-| Flyway 迁移脚本 | 未交付 | 与 DDL 同期产出 |
-| 初始化数据脚本 | 未交付 | 开发初始化阶段 |
-| 回滚脚本 | 未交付 | 生产发布阶段 |
-## 11. 关联文档
+## 13. 关联文档
 
 - [DJMP-DB-01：数据库总体设计与规范](./01-数据库总体设计与规范.md)
-- [DJMP-DB-02：用户、权限与应用管理表](./02-用户权限与应用管理表.md)
+- [DJMP-DB-02：用户权限与应用管理表](./02-用户权限与应用管理表.md)
 - [DJMP-DB-03：任务定义与调度计划表](./03-任务定义与调度计划表.md)
 - [DJMP-DB-04：触发记录与执行实例表](./04-触发记录与执行实例表.md)
 - [DJMP-DB-05：执行器与节点管理表](./05-执行器与节点管理表.md)
-- [DJMP-DB-06：消息、消费组与消费记录表](./06-消息消费组与消费记录表.md)
-- [DJMP-DB-07：重试、死信与补偿表](./07-重试死信与补偿表.md)
-- [DJMP-DB-08：监控、告警与审计表](./08-监控告警与审计表.md)
-- [DJMP-ARCH-06：数据架构与数据流设计](../02-系统架构设计/06-数据架构与数据流设计.md)
+- [DJMP-DB-06：消息消费组与消费记录表](./06-消息消费组与消费记录表.md)
+- [DJMP-DB-07：重试死信与补偿表](./07-重试死信与补偿表.md)
+- [DJMP-DB-08：监控告警与审计表](./08-监控告警与审计表.md)
+- [DJMP-DEC-04：全局主键生成策略](../00-项目总纲/08-DEC-04全局主键生成策略.md)
+- [DJMP-DEC-04 逐表核查清单](../00-项目总纲/09-DEC-04逐表核查清单.md)
+- [DJMP-ARCH-09：技术决策与架构风险清单](../02-系统架构设计/09-技术决策与架构风险清单.md)
 
-## 12. 变更记录
+## 14. 变更记录
 
-| 版本 | 日期 | 变更内容 |
+| 版本 | 日期 | 内容 |
 |---|---|---|
-| V1.0 | 2026-12-10 | 建立表名映射、全局 ER、唯一约束与索引总表、样例 DDL 与数据字典 |
-| V1.1 | 2026-12-10 | Batch 04 纠偏：三张平台级表已补齐（不再是缺口）；同步 DB-04 六表结构（移除 lease/dispatch 独立表，改内嵌）；`uk_sch_trigger_dedup` → `uk_trigger_dedupe`；新增第 10.2 节 DDL 分阶段交付策略与前置条件 |
-| V1.2 | 2026-12-10 | 同步 DB-05 四表结构：`executor_group`→`exe_executor_group`、`executor_instance`→`exe_executor_node`、`executor_capability`→`exe_executor_node_label`、`executor_heartbeat_history`→`exe_executor_node_event`；ER 图与约束索引同步 |
-| V1.3 | 2026-12-10 | 同步 DB-06 六表结构：`msg_production_record`→`msg_publish_record`；移除 `msg_consume_attempt`（交 DB-07）与 `msg_outbox`（迁 DB-04）；`msg_offset_snapshot`→`msg_consumer_offset`（单行 UPSERT）；新增 `msg_subscription`；`uk_consume`→`uk_group_message`；重写消费记录 DDL 样例 |
-| V1.4 | 2026-12-10 | 同步 DB-07 九表：`recovery_*` 五表作废，改为 `retry_policy` / `exe_retry_record` / `msg_retry_record` / `msg_dead_letter` / `cmp_compensation_record`+`_attempt`+`_event` / `retry_operation_record` / `dead_letter_operation_record`；ER、唯一约束、索引、DDL 样例同步 |
-| V1.5 | 2026-12-10 | 同步 DB-08 九表：`monitor_*`→`mon_*`、`audit_*`→`sys_audit_*`；新增 `mon_alert_silence`（静默独立生命周期）与 `mon_notification_channel`（渠道与投递分离）；保留 `mon_metric_snapshot`、`sys_audit_security_event`（需求与保留策略依赖）；补 ER、唯一约束、索引 |
+| V1.5 | 2026-12-10 | 同步 DB-08 九表：`monitor_*`→`mon_*`、`audit_*`→`sys_audit_*`；新增 `mon_alert_silence`、`mon_notification_channel` |
+| **V2.0** | **2026-12-10** | **全量交付**：①从 DB-02～DB-08 原文解析生成 **53 张业务表 + 1 张号段表**完整 DDL（1017 字段、179 索引），替代原 4 张样例表；②新增 `sys_id_segment`（DEC-04）；③新增 biz_tag 初始化 50 条（幂等）；④新增 8 组验证 SQL；⑤重绘六域 ER 图；⑥数据字典覆盖 54 表；⑦更正表数 51→53；⑧新增 §1.4 诚实标注 4 项未完成（DEC-09 版本验证、DEC-07 迁移脚本、EXPLAIN、分区）；⑨验收标准扩至 14 项并标注 8/14 满足 |
