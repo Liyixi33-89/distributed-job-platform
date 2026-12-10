@@ -530,7 +530,7 @@ CREATE TABLE msg_dead_letter (
 |---|---|
 | 超级管理员用户 | 首次部署创建，强制首次登录改密 |
 | 内置角色 6 条 | SUPER_ADMIN / PLATFORM_ADMIN / APP_ADMIN / DEVELOPER / OPERATOR / AUDITOR |
-| 权限资源 | 按 PRD-02 第 7.2 节编码清单初始化 |
+| 权限资源 | 按 [PRD-02](../01-产品需求文档/02-用户角色与权限需求.md) §7.2 编码清单**全量**初始化（唯一基线）；不得遗漏 `retry:*` / `compensation:*`，不得出现 `dead-letter:*` 形式 |
 | 角色权限映射 | 内置角色的初始授权 |
 | 默认重试策略 | app_id=0，指数退避，3 次，30 分钟窗口 |
 | 默认告警规则 | 按 PRD-07 第 11 节六类初始规则 |
