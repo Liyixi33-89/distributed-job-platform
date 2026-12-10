@@ -51,17 +51,19 @@
 | dead_letter | msg_dead_letter | 死信仅属消息域；任务侧超限走 Execution 终态 |
 | recovery_operation | retry_operation_record + dead_letter_operation_record | 按操作对象拆表 |
 | （新增） | cmp_compensation_record / _attempt / _event | 补偿主记录、尝试、事件三表 |
-| alert_rule | monitor_alert_rule | 归监控域 |
-| alert_instance | monitor_alert_instance | 同上 |
-| notification_record | monitor_notification_record | 同上 |
+| alert_rule | mon_alert_rule | 归监控域 |
+| alert_instance | mon_alert_record | 同上 |
+| notification_record | mon_notification_record | 同上 |
 | sys_login_record | sys_login_record | 登录审计（DB-02 §9） |
 | sys_config | sys_config + sys_config_history | 平台级参数（Batch 04 纠偏已补） |
 | sys_dictionary | sys_dictionary_type + sys_dictionary_item | 分类 + 字典项两级（纠偏已补） |
-| sys_audit_log | audit_operation_log | 归审计，语义明确 |
+| sys_audit_log | sys_audit_log | 归审计，语义明确 |
 | sys_retention_policy | sys_retention_policy | 按数据域独立策略（纠偏已补） |
-| （新增） | monitor_metric_snapshot | 工作台聚合 |
-| （新增） | monitor_alert_event | 告警状态时间线 |
-| （新增） | audit_security_event | 安全事件 |
+| （新增） | mon_metric_snapshot | 工作台聚合 |
+| （新增） | mon_alert_event | 告警状态时间线 |
+| （新增） | sys_audit_security_event | 安全事件 |
+| （新增） | mon_alert_silence | 告警静默（DB-08 §8） |
+| （新增） | mon_notification_channel | 通知渠道（DB-08 §9） |
 | （新增） | 移除 → DB-04 `evt_outbox_event` | Outbox 落表于 DB-04 §10.5 |
 | （新增） | msg_consumer_offset | 消费进度（单行 UPSERT，非采样追加） |
 | （新增） | sys_role_app_scope | 数据权限 |
@@ -139,14 +141,16 @@ erDiagram
     exe_execution ||--o{ cmp_compensation_record : compensated_by
     msg_dead_letter ||--o{ cmp_compensation_record : compensated_by
 
-    monitor_alert_rule ||--o{ monitor_alert_instance : fires
-    monitor_alert_instance ||--o{ monitor_alert_event : timeline
-    monitor_alert_instance ||--o{ monitor_notification_record : notifies
+    mon_alert_rule ||--o{ mon_alert_record : fires
+    mon_alert_record ||--o{ mon_alert_event : timeline
+    mon_alert_record ||--o{ mon_notification_record : notifies
+mon_notification_channel ||--o{ mon_notification_record : via
+mon_alert_rule ||--o{ mon_alert_silence : silences
 ```
 
 说明：`job_definition` 与 `sch_schedule` 为 1:N（一个任务可多计划，见 DB-03 第 16 节待评审项）。若最终确定为 1:1，唯一约束需加 `uk_schedule_job(job_id)`。
 
-`audit_operation_log` / `audit_security_event` 不参与业务外键，按时间独立存证。
+`sys_audit_log` / `sys_audit_security_event` 不参与业务外键，按时间独立存证。
 
 ## 4. 完整性约束总表
 
@@ -181,7 +185,19 @@ erDiagram
 | job_definition | uk_app_job_code | app_id, job_code, deleted_at | 编码重复（含逻辑删除） |
 | sch_schedule_version | uk_schedule_version | schedule_id, version_no | 版本重复（追加型，无逻辑删除） |
 | job_version | uk_job_version | job_id, version_no | 版本重复（追加型，无逻辑删除） |
-| monitor_metric_snapshot | uk_metric_bucket | app_id, metric_key, dimension_type, dimension_id, bucket_type, bucket_time | 快照重复 |
+| mon_alert_rule | uk_rule_code | rule_code, deleted_at | 规则编码唯一 |
+| mon_alert_record | uk_alert_no | alert_no | 告警编号唯一 |
+| mon_alert_record | uk_active_fingerprint | active_fingerprint | 活跃告警防重（核心） |
+| mon_alert_event | uk_alert_event_id | event_id | 事件防重 |
+| mon_alert_silence | uk_silence_no | silence_no | 静默编号唯一 |
+| mon_notification_channel | uk_channel_code | channel_code, deleted_at | 渠道编码唯一 |
+| mon_notification_record | uk_notification_no | notification_no | 通知编号唯一 |
+| mon_notification_record | uk_idempotency_key | idempotency_key | 投递防重 |
+| sys_audit_log | uk_audit_no | audit_no | 审计编号唯一 |
+| sys_audit_log | uk_audit_event_id | event_id | 审计事件防重 |
+| sys_audit_security_event | uk_security_event_no | event_no | 安全事件编号唯一 |
+| sys_audit_security_event | uk_security_event_id | event_id | 安全事件防重 |
+| mon_metric_snapshot | uk_metric_bucket | app_id, metric_key, dimension_type, dimension_id, bucket_type, bucket_time | 快照重复 |
 
 **无唯一约束的追加型事实表**（按保留期归档，不做逻辑删除，故不需要 `deleted_at`）：
 
@@ -193,8 +209,8 @@ erDiagram
 | `msg_consume_record` 的尝试明细 | 由 `msg_retry_record` 承载 |
 | `exe_retry_record` / `msg_retry_record` / `msg_dead_letter` | 事实表，追加为主 |
 | `cmp_compensation_*` / `*_operation_record` | 补偿与运维审计，追加不删 |
-| `audit_operation_log` / `audit_security_event` | 审计存证，追加不删 |
-| `monitor_alert_event` / `monitor_notification_record` | 告警事件与通知记录 |
+| `sys_audit_log` / `sys_audit_security_event` | 审计存证，追加不删 |
+| `mon_alert_event` / `mon_notification_record` | 告警事件与通知记录 |
 
 ### 4.2 NULL 破坏唯一约束的清单（必须处理）
 
@@ -245,7 +261,16 @@ MySQL 唯一索引中 NULL 互不相等，可空列会使约束失效。以下�
 | cmp_compensation_event | idx_comp_event_time(compensation_id, created_at) | 普通 | 补偿事件查询 |
 | retry_operation_record | idx_retry_op_query(retry_domain, retry_record_id, created_at) | 普通 | 重试操作查询 |
 | dead_letter_operation_record | idx_dl_op_history(dead_letter_id, created_at) | 普通 | 死信操作历史 |
-| audit_operation_log | idx_audit_time(created_at) | 普通 | 审计时间检索 |
+| sys_audit_log | idx_audit_time(created_at) | 普通 | 审计时间检索 |
+| mon_alert_rule | idx_status_type(status, rule_type) | 普通 | 启用规则查询 |
+| mon_alert_record | idx_status_severity(status, severity, first_fired_at) | 普通 | 告警列表（核心） |
+| mon_alert_record | idx_target(target_type, target_id, first_fired_at) | 普通 | 按目标查询 |
+| mon_alert_event | idx_alert_time(alert_id, occurred_at) | 普通 | 告警时间线 |
+| mon_alert_silence | idx_status_time(status, start_at, end_at) | 普通 | 生效静默查询 |
+| mon_notification_record | idx_status_retry(status, next_retry_at) | 普通 | 待投递扫描（核心） |
+| mon_notification_record | idx_lease_until(lease_until) | 普通 | 超租约回收 |
+| mon_metric_snapshot | idx_app_bucket_time(app_id, bucket_type, bucket_time) | 普通 | 工作台查询（核心） |
+| sys_audit_security_event | idx_severity_handled(severity, handled, occurred_at) | 普通 | 待处理安全事件 |
 | sys_login_record | idx_login_user_time(user_id, login_at) | 普通 | 登录记录检索 |
 | sys_login_record | idx_login_result_time(login_result, login_at) | 普通 | 失败登录统计 |
 
@@ -647,3 +672,4 @@ database/
 | V1.2 | 2026-12-10 | 同步 DB-05 四表结构：`executor_group`→`exe_executor_group`、`executor_instance`→`exe_executor_node`、`executor_capability`→`exe_executor_node_label`、`executor_heartbeat_history`→`exe_executor_node_event`；ER 图与约束索引同步 |
 | V1.3 | 2026-12-10 | 同步 DB-06 六表结构：`msg_production_record`→`msg_publish_record`；移除 `msg_consume_attempt`（交 DB-07）与 `msg_outbox`（迁 DB-04）；`msg_offset_snapshot`→`msg_consumer_offset`（单行 UPSERT）；新增 `msg_subscription`；`uk_consume`→`uk_group_message`；重写消费记录 DDL 样例 |
 | V1.4 | 2026-12-10 | 同步 DB-07 九表：`recovery_*` 五表作废，改为 `retry_policy` / `exe_retry_record` / `msg_retry_record` / `msg_dead_letter` / `cmp_compensation_record`+`_attempt`+`_event` / `retry_operation_record` / `dead_letter_operation_record`；ER、唯一约束、索引、DDL 样例同步 |
+| V1.5 | 2026-12-10 | 同步 DB-08 九表：`monitor_*`→`mon_*`、`audit_*`→`sys_audit_*`；新增 `mon_alert_silence`（静默独立生命周期）与 `mon_notification_channel`（渠道与投递分离）；保留 `mon_metric_snapshot`、`sys_audit_security_event`（需求与保留策略依赖）；补 ER、唯一约束、索引 |
