@@ -33,9 +33,9 @@ CREATE TABLE IF NOT EXISTS `exe_executor_group` (
   `idx_environment` NORMAL NULL COMMENT '按环境筛选',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_application_env_group` (`application_id`, `environment`, `group_code`, `deleted_at`),
-  KEY `idx_application_id` (`application_id`),
-  KEY `idx_status` (`status`),
-  KEY `idx_environment` (`environment`)
+  KEY `idx_executor_group_application_id` (`application_id`),
+  KEY `idx_executor_group_status` (`status`),
+  KEY `idx_executor_group_environment` (`environment`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='执行器分组表';
 
 -- ---------------------------------------------------------------
@@ -86,10 +86,10 @@ CREATE TABLE IF NOT EXISTS `exe_executor_node` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_instance_id` (`instance_id`, `deleted_at`),
   UNIQUE KEY `uk_group_node_code` (`executor_group_id`, `node_code`, `deleted_at`),
-  KEY `idx_application_id` (`application_id`),
+  KEY `idx_executor_node_application_id` (`application_id`),
   KEY `idx_group_status` (`executor_group_id`, `status`),
   KEY `idx_status_heartbeat` (`status`, `last_heartbeat_at`),
-  KEY `idx_environment` (`environment`),
+  KEY `idx_executor_node_environment` (`environment`),
   KEY `idx_last_online_at` (`last_online_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='执行器节点表';
 
@@ -139,9 +139,9 @@ CREATE TABLE IF NOT EXISTS `exe_executor_node_event` (
   `idx_event_type_time` NORMAL NULL COMMENT '按事件类型统计',
   `idx_instance_id` NORMAL NULL COMMENT '按运行实例排查',
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_event_id` (`event_id`),
+  UNIQUE KEY `uk_executor_node_event_event_id` (`event_id`),
   KEY `idx_node_occurred_at` (`executor_node_id`, `occurred_at`),
   KEY `idx_group_occurred_at` (`executor_group_id`, `occurred_at`),
-  KEY `idx_event_type_time` (`event_type`, `occurred_at`),
+  KEY `idx_executor_node_event_event_type_time` (`event_type`, `occurred_at`),
   KEY `idx_instance_id` (`instance_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='执行器节点事件表';

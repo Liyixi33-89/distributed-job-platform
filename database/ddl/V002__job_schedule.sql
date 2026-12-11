@@ -41,7 +41,9 @@ CREATE TABLE IF NOT EXISTS `job_definition` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_app_job_code` (`app_id`, `job_code`, `deleted_at`),
   KEY `idx_job_status` (`app_id`, `job_status`),
-  KEY `idx_job_type` (`app_id`, `job_type`)
+  KEY `idx_job_type` (`app_id`, `job_type`),
+  KEY `idx_job_executor_group` (`executor_group_id`),
+  KEY `idx_job_retry_policy` (`retry_policy_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='任务定义表';
 
 -- ---------------------------------------------------------------
@@ -104,7 +106,8 @@ CREATE TABLE IF NOT EXISTS `sch_schedule` (
   `updated_by` BIGINT NULL COMMENT '更新人',
   PRIMARY KEY (`id`),
   KEY `idx_schedule_due` (`schedule_status`, `next_fire_at`),
-  KEY `idx_schedule_job` (`job_id`, `schedule_status`)
+  KEY `idx_schedule_job` (`job_id`, `schedule_status`),
+  KEY `idx_schedule_app` (`app_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='调度计划表';
 
 -- ---------------------------------------------------------------

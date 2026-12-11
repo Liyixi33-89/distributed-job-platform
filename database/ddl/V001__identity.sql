@@ -71,7 +71,10 @@ CREATE TABLE IF NOT EXISTS `sys_permission` (
   `app_id` BIGINT NOT NULL COMMENT '应用 ID',
   `created_at` DATETIME(3) NOT NULL COMMENT '创建时间',
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_permission_code` (`permission_code`)
+  UNIQUE KEY `uk_permission_code` (`permission_code`),
+  KEY `idx_permission_parent` (`parent_id`),
+  KEY `idx_permission_role` (`role_id`),
+  KEY `idx_permission_app` (`app_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='权限资源表';
 
 -- ---------------------------------------------------------------

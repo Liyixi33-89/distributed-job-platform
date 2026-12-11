@@ -95,7 +95,7 @@ CREATE TABLE IF NOT EXISTS `mon_alert_record` (
   KEY `idx_target` (`target_type`, `target_id`, `first_fired_at`),
   KEY `idx_application` (`application_id`, `environment`, `first_fired_at`),
   KEY `idx_rule` (`rule_id`, `first_fired_at`),
-  KEY `idx_created_at` (`created_at`)
+  KEY `idx_alert_record_created_at` (`created_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='告警记录表';
 
 -- ---------------------------------------------------------------
@@ -119,7 +119,8 @@ CREATE TABLE IF NOT EXISTS `mon_alert_event` (
   `trace_id` VARCHAR(64) NULL COMMENT '链路追踪 ID',
   `occurred_at` DATETIME(3) NULL COMMENT '事件发生时间',
   `created_at` DATETIME(3) NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '入库时间',
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  KEY `idx_alert_event_alert` (`alert_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='告警事件历史表';
 
 -- ---------------------------------------------------------------
@@ -180,7 +181,7 @@ CREATE TABLE IF NOT EXISTS `mon_notification_channel` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_channel_code` (`channel_code`, `deleted_at`),
   KEY `idx_channel_type` (`channel_type`, `status`),
-  KEY `idx_status` (`status`)
+  KEY `idx_notif_channel_status` (`status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='通知渠道表';
 
 -- ---------------------------------------------------------------
@@ -228,10 +229,11 @@ CREATE TABLE IF NOT EXISTS `mon_notification_record` (
   UNIQUE KEY `uk_notification_no` (`notification_no`),
   UNIQUE KEY `uk_idempotency_key` (`idempotency_key`),
   KEY `idx_status_retry` (`status`, `next_retry_at`),
-  KEY `idx_lease_until` (`lease_until`),
+  KEY `idx_notification_lease_until` (`lease_until`),
   KEY `idx_alert` (`alert_id`, `created_at`),
   KEY `idx_channel` (`channel_id`, `created_at`),
-  KEY `idx_created_at` (`created_at`)
+  KEY `idx_notification_created_at` (`created_at`),
+  KEY `idx_notification_alert_event` (`alert_event_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='通知投递记录表';
 
 -- ---------------------------------------------------------------
@@ -275,13 +277,14 @@ CREATE TABLE IF NOT EXISTS `sys_audit_log` (
   `idx_request_id` INDEX NULL COMMENT '按请求查',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_audit_no` (`audit_no`),
-  UNIQUE KEY `uk_event_id` (`event_id`),
+  UNIQUE KEY `uk_audit_log_event_id` (`event_id`),
   KEY `idx_operator_time` (`operator_id`, `occurred_at`),
   KEY `idx_action_time` (`action_code`, `occurred_at`),
   KEY `idx_resource` (`resource_type`, `resource_id`, `occurred_at`),
   KEY `idx_module_time` (`module_code`, `occurred_at`),
-  KEY `idx_trace_id` (`trace_id`),
-  KEY `idx_request_id` (`request_id`)
+  KEY `idx_audit_log_trace_id` (`trace_id`),
+  KEY `idx_request_id` (`request_id`),
+  KEY `idx_audit_application` (`application_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='系统审计日志表';
 
 -- ---------------------------------------------------------------
@@ -311,7 +314,7 @@ CREATE TABLE IF NOT EXISTS `mon_metric_snapshot` (
   UNIQUE KEY `uk_metric_bucket` (`application_id`, `metric_key`, `dimension_type`, `dimension_id`, `bucket_type`, `bucket_time`),
   KEY `idx_app_bucket_time` (`application_id`, `bucket_type`, `bucket_time`),
   KEY `idx_metric_time` (`metric_key`, `bucket_time`),
-  KEY `idx_created_at` (`created_at`)
+  KEY `idx_metric_snapshot_created_at` (`created_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='指标聚合快照表';
 
 -- ---------------------------------------------------------------
@@ -355,5 +358,6 @@ CREATE TABLE IF NOT EXISTS `sys_audit_security_event` (
   KEY `idx_ip_time` (`source_ip`, `occurred_at`),
   KEY `idx_principal_time` (`principal_id`, `occurred_at`),
   KEY `idx_severity_handled` (`severity`, `handled`, `occurred_at`),
-  KEY `idx_occurred_at` (`occurred_at`)
+  KEY `idx_occurred_at` (`occurred_at`),
+  KEY `idx_security_event_application` (`application_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='安全事件表';

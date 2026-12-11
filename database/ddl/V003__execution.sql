@@ -82,7 +82,9 @@ CREATE TABLE IF NOT EXISTS `exe_execution` (
   KEY `idx_execution_queue` (`execution_status`, `priority`, `queued_at`),
   KEY `idx_execution_claim` (`execution_status`, `claim_deadline_at`),
   KEY `idx_execution_created` (`created_at`),
-  KEY `idx_execution_schedule` (`schedule_id`, `scheduled_at`)
+  KEY `idx_execution_schedule` (`schedule_id`, `scheduled_at`),
+  KEY `idx_execution_trigger` (`trigger_id`),
+  KEY `idx_execution_current_attempt` (`current_attempt_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='执行实例表';
 
 -- ---------------------------------------------------------------
@@ -114,7 +116,9 @@ CREATE TABLE IF NOT EXISTS `exe_execution_attempt` (
   KEY `idx_attempt_executor` (`executor_id`, `attempt_status`),
   KEY `idx_attempt_lease` (`attempt_status`, `lease_expire_at`),
   KEY `idx_attempt_execution_status` (`execution_id`, `attempt_status`),
-  KEY `idx_attempt_created` (`created_at`)
+  KEY `idx_attempt_created` (`created_at`),
+  KEY `idx_attempt_executor_instance` (`executor_instance_id`),
+  KEY `idx_attempt_result` (`result_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='执行尝试表';
 
 -- ---------------------------------------------------------------
@@ -153,7 +157,7 @@ CREATE TABLE IF NOT EXISTS `exe_execution_event` (
   PRIMARY KEY (`id`),
   KEY `idx_event_execution_time` (`execution_id`, `created_at`),
   KEY `idx_event_attempt_time` (`attempt_id`, `created_at`),
-  KEY `idx_event_type_time` (`event_type`, `created_at`)
+  KEY `idx_execution_event_event_type_time` (`event_type`, `created_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='执行事件表';
 
 -- ---------------------------------------------------------------
@@ -209,7 +213,7 @@ CREATE TABLE IF NOT EXISTS `evt_outbox_event` (
   `idx_outbox_aggregate` NORMAL NULL COMMENT '按聚合追踪',
   `idx_outbox_created` NORMAL NULL COMMENT '积压与清理',
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_event_id` (`event_id`),
+  UNIQUE KEY `uk_outbox_event_id` (`event_id`),
   KEY `idx_outbox_pending` (`publish_status`, `next_retry_at`),
   KEY `idx_outbox_claim` (`publish_status`, `lease_until`),
   KEY `idx_outbox_aggregate` (`aggregate_type`, `aggregate_id`),

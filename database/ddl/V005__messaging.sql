@@ -36,7 +36,7 @@ CREATE TABLE IF NOT EXISTS `msg_topic` (
   `idx_message_type` NORMAL NULL COMMENT '按消息类型筛选',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_application_topic` (`application_id`, `topic_code`, `deleted_at`),
-  KEY `idx_status` (`status`),
+  KEY `idx_topic_status` (`status`),
   KEY `idx_message_type` (`message_type`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='消息主题表';
 
@@ -69,7 +69,7 @@ CREATE TABLE IF NOT EXISTS `msg_consumer_group` (
   `idx_consumer_type` NORMAL NULL COMMENT '消费模式查询',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_application_group` (`application_id`, `group_code`, `deleted_at`),
-  KEY `idx_status` (`status`),
+  KEY `idx_consumer_group_status` (`status`),
   KEY `idx_consumer_type` (`consumer_type`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='消费组表';
 
@@ -130,9 +130,10 @@ CREATE TABLE IF NOT EXISTS `msg_publish_record` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_message_id` (`message_id`),
   UNIQUE KEY `uk_topic_idempotency` (`topic_id`, `idempotency_key`),
-  KEY `idx_topic_created` (`topic_id`, `created_at`),
+  KEY `idx_publish_topic_created` (`topic_id`, `created_at`),
   KEY `idx_publish_status` (`publish_status`, `created_at`),
-  KEY `idx_broker_message` (`broker_type`, `broker_message_id`)
+  KEY `idx_broker_message` (`broker_type`, `broker_message_id`),
+  KEY `idx_publish_application` (`application_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='消息发布记录表';
 
 -- ---------------------------------------------------------------
@@ -158,7 +159,8 @@ CREATE TABLE IF NOT EXISTS `msg_consumer_offset` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_group_topic_partition` (`consumer_group_id`, `topic_id`, `broker_partition`),
   KEY `idx_topic_group` (`topic_id`, `consumer_group_id`),
-  KEY `idx_snapshot_at` (`snapshot_at`)
+  KEY `idx_snapshot_at` (`snapshot_at`),
+  KEY `idx_offset_consumer_instance` (`consumer_instance_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='消费进度表';
 
 -- ---------------------------------------------------------------
@@ -198,7 +200,8 @@ CREATE TABLE IF NOT EXISTS `msg_consume_record` (
   UNIQUE KEY `uk_group_message` (`consumer_group_id`, `message_id`),
   UNIQUE KEY `uk_consume_record_no` (`consume_record_no`),
   KEY `idx_group_status_created` (`consumer_group_id`, `consume_status`, `created_at`),
-  KEY `idx_topic_created` (`topic_id`, `created_at`),
+  KEY `idx_consume_topic_created` (`topic_id`, `created_at`),
   KEY `idx_instance_status` (`consumer_instance_id`, `consume_status`),
-  KEY `idx_trace_id` (`trace_id`)
+  KEY `idx_consume_trace_id` (`trace_id`),
+  KEY `idx_consume_executor_node` (`executor_node_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='消息消费记录表';

@@ -65,11 +65,13 @@ CREATE TABLE IF NOT EXISTS `exe_retry_record` (
   `created_at` DATETIME(3) NOT NULL COMMENT '创建时间',
   `updated_at` DATETIME(3) NOT NULL COMMENT '更新时间',
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_retry_no` (`retry_no`),
+  UNIQUE KEY `uk_exe_retry_retry_no` (`retry_no`),
   UNIQUE KEY `uk_execution_id_source_attempt_id_retry_sequence` (`execution_id`, `source_attempt_id`, `retry_sequence`),
-  KEY `idx_retry_status_next_retry_at` (`retry_status`, `next_retry_at`),
-  KEY `idx_lease_until` (`lease_until`),
-  KEY `idx_execution_id_created_at` (`execution_id`, `created_at`)
+  KEY `idx_exe_retry_retry_status_next_retry_at` (`retry_status`, `next_retry_at`),
+  KEY `idx_exe_retry_lease_until` (`lease_until`),
+  KEY `idx_execution_id_created_at` (`execution_id`, `created_at`),
+  KEY `idx_exe_retry_policy` (`retry_policy_id`),
+  KEY `idx_exe_retry_target_attempt` (`target_attempt_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='任务执行重试记录表';
 
 -- ---------------------------------------------------------------
@@ -106,11 +108,14 @@ CREATE TABLE IF NOT EXISTS `msg_retry_record` (
   `created_at` DATETIME(3) NOT NULL COMMENT '创建时间',
   `updated_at` DATETIME(3) NOT NULL COMMENT '更新时间',
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_retry_no` (`retry_no`),
+  UNIQUE KEY `uk_msg_retry_retry_no` (`retry_no`),
   UNIQUE KEY `uk_consumer_group_id_message_id_retry_sequence` (`consumer_group_id`, `message_id`, `retry_sequence`),
-  KEY `idx_retry_status_next_retry_at` (`retry_status`, `next_retry_at`),
-  KEY `idx_lease_until` (`lease_until`),
-  KEY `idx_consumer_group_id_created_at` (`consumer_group_id`, `created_at`)
+  KEY `idx_msg_retry_retry_status_next_retry_at` (`retry_status`, `next_retry_at`),
+  KEY `idx_msg_retry_lease_until` (`lease_until`),
+  KEY `idx_msg_retry_consumer_group_id_created_at` (`consumer_group_id`, `created_at`),
+  KEY `idx_msg_retry_consume_record` (`consume_record_id`),
+  KEY `idx_msg_retry_policy` (`retry_policy_id`),
+  KEY `idx_msg_retry_source` (`source_retry_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='消息消费重试记录表';
 
 -- ---------------------------------------------------------------
@@ -144,8 +149,10 @@ CREATE TABLE IF NOT EXISTS `msg_dead_letter` (
   UNIQUE KEY `uk_dead_letter_no` (`dead_letter_no`),
   UNIQUE KEY `uk_consumer_group_id_message_id` (`consumer_group_id`, `message_id`),
   KEY `idx_dead_letter_status_created_at` (`dead_letter_status`, `created_at`),
-  KEY `idx_consumer_group_id_created_at` (`consumer_group_id`, `created_at`),
-  KEY `idx_dead_letter_reason_created_at` (`dead_letter_reason`, `created_at`)
+  KEY `idx_dead_letter_consumer_group_id_created_at` (`consumer_group_id`, `created_at`),
+  KEY `idx_dead_letter_reason_created_at` (`dead_letter_reason`, `created_at`),
+  KEY `idx_dead_letter_consume_record` (`consume_record_id`),
+  KEY `idx_dead_letter_last_retry` (`last_retry_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='消息死信记录表';
 
 -- ---------------------------------------------------------------
@@ -188,7 +195,9 @@ CREATE TABLE IF NOT EXISTS `cmp_compensation_record` (
   KEY `idx_compensation_status_next_retry_at` (`compensation_status`, `next_retry_at`),
   KEY `idx_source_type_source_id` (`source_type`, `source_id`),
   KEY `idx_execution_id` (`execution_id`),
-  KEY `idx_created_at` (`created_at`)
+  KEY `idx_cmp_record_created_at` (`created_at`),
+  KEY `idx_cmp_retry_policy` (`retry_policy_id`),
+  KEY `idx_cmp_source_message` (`source_message_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='业务补偿记录表';
 
 -- ---------------------------------------------------------------
@@ -213,8 +222,11 @@ CREATE TABLE IF NOT EXISTS `cmp_compensation_attempt` (
   `created_at` DATETIME(3) NOT NULL COMMENT '创建时间',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_compensation_id_attempt_no` (`compensation_id`, `attempt_no`),
-  KEY `idx_compensation_id_created_at` (`compensation_id`, `created_at`),
-  KEY `idx_attempt_status_created_at` (`attempt_status`, `created_at`)
+  KEY `idx_cmp_attempt_compensation_id_created_at` (`compensation_id`, `created_at`),
+  KEY `idx_attempt_status_created_at` (`attempt_status`, `created_at`),
+  KEY `idx_cmp_attempt_execution` (`execution_id`),
+  KEY `idx_cmp_attempt_exec_attempt` (`execution_attempt_id`),
+  KEY `idx_cmp_attempt_worker` (`worker_instance_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='补偿执行尝试表';
 
 -- ---------------------------------------------------------------
@@ -232,8 +244,8 @@ CREATE TABLE IF NOT EXISTS `cmp_compensation_event` (
   `operator_id` BIGINT NULL COMMENT '操作人',
   `created_at` DATETIME(3) NOT NULL COMMENT '创建时间',
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_event_id` (`event_id`),
-  KEY `idx_compensation_id_created_at` (`compensation_id`, `created_at`),
+  UNIQUE KEY `uk_cmp_event_event_id` (`event_id`),
+  KEY `idx_cmp_event_compensation_id_created_at` (`compensation_id`, `created_at`),
   KEY `idx_event_type_created_at` (`event_type`, `created_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='补偿事件表';
 
@@ -256,10 +268,10 @@ CREATE TABLE IF NOT EXISTS `retry_operation_record` (
   `batch_id` VARCHAR(64) NULL COMMENT '批次标识（批量操作）',
   `created_at` DATETIME(3) NOT NULL COMMENT '创建时间',
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_operation_no` (`operation_no`),
+  UNIQUE KEY `uk_retry_op_operation_no` (`operation_no`),
   KEY `idx_retry_domain_retry_record_id_created_at` (`retry_domain`, `retry_record_id`, `created_at`),
-  KEY `idx_operator_id_created_at` (`operator_id`, `created_at`),
-  KEY `idx_batch_id` (`batch_id`)
+  KEY `idx_retry_op_operator_id_created_at` (`operator_id`, `created_at`),
+  KEY `idx_retry_op_batch_id` (`batch_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='重试操作记录表';
 
 -- ---------------------------------------------------------------
@@ -279,8 +291,8 @@ CREATE TABLE IF NOT EXISTS `dead_letter_operation_record` (
   `operator_id` BIGINT NOT NULL COMMENT '操作人',
   `created_at` DATETIME(3) NOT NULL COMMENT '创建时间',
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_operation_no` (`operation_no`),
+  UNIQUE KEY `uk_dead_letter_op_operation_no` (`operation_no`),
   KEY `idx_dead_letter_id_created_at` (`dead_letter_id`, `created_at`),
-  KEY `idx_operator_id_created_at` (`operator_id`, `created_at`),
-  KEY `idx_batch_id` (`batch_id`)
+  KEY `idx_dead_letter_op_operator_id_created_at` (`operator_id`, `created_at`),
+  KEY `idx_dead_letter_op_batch_id` (`batch_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='死信操作记录表';
