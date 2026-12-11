@@ -59,6 +59,53 @@ DB-09 是数据库设计批次的**汇总交付件**：以 DB-02～DB-08 为业�
 
 **结论：DDL 结构已完整，但「可在生产执行并验收」尚未达成。**
 
+### 1.5 交付物实际文件清单（可直接核验）
+
+让读者**无需信任本文自述**，直接打开文件核验。
+
+| 交付物 | 实际路径 | 大小 | 内容 |
+|---|---|---|---|
+| 建表 DDL（8 个脚本） | `database/ddl/V001～V008*.sql` | 95,300 B | **57 张表** |
+| biz_tag 初始化 | `database/init/biz_tags.sql` | 13,922 B | **56 条** INSERT（幂等） |
+| 结构验证 SQL | `database/validation/validate.sql` | 2,631 B | **8 组**检查 |
+| 目录说明 | `database/README.md` | 5,977 B | 使用指引 |
+
+逐文件：
+
+| 文件 | 表数 | 大小 |
+|---|---|---|
+| `V001__identity.sql` | 15（DB-02） | 17,295 B |
+| `V002__job_schedule.sql` | 6（DB-03） | 8,060 B |
+| `V003__execution.sql` | 7（DB-04） | 12,650 B |
+| `V004__executor.sql` | 4（DB-05） | 7,984 B |
+| `V005__messaging.sql` | 6（DB-06） | 11,731 B |
+| `V006__retry_dlq_cmp.sql` | 9（DB-07） | 18,094 B |
+| `V007__observability.sql` | 9（DB-08） | 18,521 B |
+| `V008__id_segment.sql` | 1（DB-09） | 965 B |
+
+自检命令（PowerShell）：
+
+```powershell
+# 表数应为 57
+(Get-ChildItem database/ddl/*.sql | ForEach-Object {
+  (Select-String -Path $_ -Pattern 'CREATE TABLE' -AllMatches).Matches.Count
+} | Measure-Object -Sum).Sum
+
+# biz_tag 应为 56
+(Select-String -Path database/init/biz_tags.sql -Pattern "SELECT '" -AllMatches).Matches.Count
+```
+
+### 1.6 尚未达成的验收项（如实标注）
+
+| 项 | 状态 | 阻塞 |
+|---|---|---|
+| DDL 在目标 MySQL 执行 | **未验证** | DEC-09 版本未冻结 |
+| 8 组验证 SQL 实际运行 | **未运行** | 需先建表 |
+| 索引 EXPLAIN 验证 | **未验证** | 需真实数据 |
+| Flyway 迁移脚本组织 | **未产出** | DEC-07 未冻结 |
+
+**结构交付完整，但「生产可执行」尚未验证。**
+
 ## 2. 数据库技术基线（已冻结）
 
 | 项目 | 规范 | 依据 |
