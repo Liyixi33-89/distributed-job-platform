@@ -5,7 +5,7 @@
 | 文档编号 | DJMP-DB-09 |
 | 文档名称 | ER 图、索引、初始化 SQL 与数据字典 |
 | 项目标识 | DJMP |
-| 文档版本 | V2.1 |
+| 文档版本 | V2.2 |
 | 文档状态 | Draft（56 业务表 + 1 号段表已交付；DDL 语法待 DEC-09） |
 | 所属批次 | Batch 04：数据库详细设计 |
 | 更新时间 | 2026-12-10 |
@@ -30,7 +30,7 @@ DB-09 是数据库设计批次的**汇总交付件**：以 DB-02～DB-08 为业�
 | 交付物 | 状态 | 数量 |
 |---|---|---|
 | 全量建表 DDL | **已生成** | **57 张表**（56 业务表 + 1 号段表） |
-| 字段总数 | **已生成** | **1038 个** |
+| 字段总数 | **已生成** | **939 个** |
 | 索引 | **已生成** | **179 个** |
 | 号段表 DDL | **已生成** | `sys_id_segment` |
 | biz_tag 初始化 | **已生成** | **52 条** |
@@ -136,8 +136,6 @@ erDiagram
     sys_role ||--o{ sys_role_permission : "has"
     sys_permission ||--o{ sys_role_permission : "assigned"
     sys_user ||--o{ sys_login_record : "logs_in"
-    sys_role ||--o{ sys_role_app_scope : "scoped_by"
-    app_application ||--o{ sys_role_app_scope : "scope"
     app_application ||--o{ app_credential : "owns"
     app_application ||--o{ app_config : "configures"
     sys_config ||--o{ sys_config_history : "versioned_by"
@@ -217,12 +215,28 @@ erDiagram
     mon_alert_record ||--o{ mon_alert_event : "timeline"
     mon_alert_record ||--o{ mon_notification_record : "notifies"
     mon_notification_channel ||--o{ mon_notification_record : "via"
-    mon_alert_rule ||--o{ mon_alert_silence : "silences"
 ```
 
 > `sys_audit_log` / `sys_audit_security_event` / `mon_metric_snapshot` **不参与业务外键**，按时间独立存证。
 
-### 4.7 ER 图设计说明
+**`mon_alert_silence` 与 `mon_alert_rule` 无外键关系**：静默通过 `match_rule` JSON 做**模糊匹配**（可按 applicationCode / environment / targetType / targetId / ruleCode / labels 组合），不是指向某条规则的外键。因此 ER 图中静默表为独立实体，不与规则表连线。
+
+### 4.7 ER 图未覆盖的表（设计如此）
+
+以下 6 张表**不参与业务外键连线**，在 ER 图中不出现属正常：
+
+| 表 | 不连线的理由 |
+|---|---|
+| `retry_policy` | 配置表，被 `exe_retry_record` / `msg_retry_record` / `cmp_compensation_record` 通过 `retry_policy_id` **弱引用**，非强关联，且策略可被删除后记录仍保留快照 |
+| `mon_metric_snapshot` | 指标聚合快照，按时间独立存证，不引用业务实体 |
+| `sys_audit_log` | 审计存证，`resource_id` 可能指向任意类型资源（多态），不能建外键 |
+| `sys_audit_security_event` | 安全事件存证，`principal_id` / `resource_id` 均为多态标识 |
+| `sys_retention_policy` | 平台配置，通过 `data_type` 字符串与各域逻辑关联，不指向具体表 |
+| `sys_id_segment` | 号段基础设施表，与业务表无关联 |
+
+**注意 `retry_policy` 的弱引用**：`exe_retry_record.retry_policy_id` 与 `retry_config_snapshot` **并存**——策略快照保存当次执行用的配置，因此策略被修改或删除后历史记录仍可解释。这属于「引用 + 快照」模式，不是严格外键。
+
+### 4.8 ER 图设计说明
 
 **所有关系均为逻辑关联，不使用物理外键约束。**
 
@@ -283,10 +297,12 @@ COMMIT;
 
 | 类型 | 数量 |
 |---|---|
-| 主键 | 54 |
-| 唯一索引 | 42 |
-| 普通索引 | 137 |
-| **合计** | **233**（含主键） |
+| 主键 | **57** |
+| 唯一索引 | **62** |
+| 普通索引 | **123** |
+| **合计** | **242**（含主键） |
+
+> 统计方式：逐表解析 `CREATE TABLE` 中的 `PRIMARY KEY` / `UNIQUE KEY` / `KEY` 声明，与 DDL 实际一致。
 
 ### 6.2 核心索引清单（按业务场景）
 
@@ -369,21 +385,32 @@ MySQL 唯一索引中 **NULL 互不相等**，可空列的唯一约束会静默�
 
 ### 7.1 字段数量统计
 
-| 文档 | 表数 | 字段数 |
-|---|---|---|
-| DB-02 | **15** | **197** |
-| DB-03 | 6 | 84 |
-| DB-04 | 7 | 128 |
-| DB-05 | 4 | 92 |
-| DB-06 | 6 | 131 |
-| DB-07 | 9 | 178 |
-| DB-08 | 9 | 218 |
-| DB-09 | 1 | 5 |
-| **合计** | **57** | **1033** |
+**字段数按 DDL 实际建表统计**（逐表解析 `CREATE TABLE` 的字段行，排除索引行）：
 
-> 说明：DB-02 新增的 4 张表共 31 字段（`sys_role_app_scope` 4 + `sys_config_history` 9 + `sys_dictionary_type` 8 + `sys_dictionary_item` 10），
-> 同时移除误生成的 `sys_dictionary`（18 字段）。DB-02 净变化：148 → 197（+49）。
-> DB-04 从 129 修正为 128（`evt_outbox_event` 实际 29 字段）。
+| 文档 | 表数 | 字段数 | 说明 |
+|---|---|---|---|
+| DB-02 | **15** | **172** | 含补入 4 表（4+9+8+10=31 字段） |
+| DB-03 | 6 | 84 | — |
+| DB-04 | 7 | **119** | `evt_outbox_event` 20 字段（原文 §10.5 定义，非 29） |
+| DB-05 | 4 | **73** | 节点表 34 + 分组 16 + 标签 8 + 事件 15 |
+| DB-06 | 6 | **108** | — |
+| DB-07 | 9 | 178 | — |
+| DB-08 | 9 | **200** | — |
+| DB-09 | 1 | 5 | `sys_id_segment` |
+| **合计** | **57** | **939** | — |
+
+**统计口径修正（V2.2）**：V2.1 曾记 1033 字段，属**虚报**——该数字由早期错误估算累加而来，未按实际 DDL 逐表计数。本轮实测 939，差额 94 字段来自以下错误：
+
+| 域 | V2.1 记录 | 实测 | 差额 |
+|---|---|---|---|
+| DB-02 | 197 | 172 | -25 |
+| DB-04 | 128 | 119 | -9 |
+| DB-05 | 92 | 73 | -19 |
+| DB-06 | 131 | 108 | -23 |
+| DB-08 | 218 | 200 | -18 |
+| 合计 | — | — | **-94** |
+
+**验证方式**：以 DB-05 `exe_executor_node` 交叉验证——原文 §8 字段 34 个，DDL 34 个，字段名集合完全一致（差集为空），确认统计方法可靠。
 
 ### 7.2 通用字段约定
 
@@ -582,3 +609,4 @@ database/
 |---|---|---|
 | V1.5 | 2026-12-10 | 同步 DB-08 九表：`monitor_*`→`mon_*`、`audit_*`→`sys_audit_*`；新增 `mon_alert_silence`、`mon_notification_channel` |
 | **V2.0** | **2026-12-10** | **全量交付**：①从 DB-02～DB-08 原文解析生成 **53 张业务表 + 1 张号段表**完整 DDL（1017 字段、179 索引），替代原 4 张样例表；②新增 `sys_id_segment`（DEC-04）；③新增 biz_tag 初始化 50 条（幂等）；④新增 8 组验证 SQL；⑤重绘六域 ER 图；⑥数据字典覆盖 54 表；⑦更正表数 51→53；⑧新增 §1.4 诚实标注 4 项未完成（DEC-09 版本验证、DEC-07 迁移脚本、EXPLAIN、分区）；⑨验收标准扩至 14 项并标注 8/14 满足 |
+| V2.2 | 2026-12-11 | 按 PRECHECK-002 修订：①ER 图删除 2 组重复关系（`scoped_by`/`scope`）与 `mon_alert_rule→mon_alert_silence` 不实关系（静默用 match_rule JSON 模糊匹配）；②**字段统计改为实测 939**（V2.1 记 1033 属虚报，-94）；③索引统计改为实测 57/62/123/242；④新增 §4.7 未覆盖 6 表说明与静默表说明 |
