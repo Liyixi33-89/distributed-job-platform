@@ -46,7 +46,7 @@ FROM information_schema.tables
 WHERE TABLE_SCHEMA = DATABASE()
   AND TABLE_COLLATION NOT LIKE 'utf8mb4%';
 
--- 6. 号段表初始化核对：应有 52 条 biz_tag
+-- 6. 号段表初始化核对：应有 56 条 biz_tag
 SELECT COUNT(*) AS biz_tag_count FROM `sys_id_segment`;
 
 -- 7. 号段重复分配验证（并发测试后执行，应为 0 行）

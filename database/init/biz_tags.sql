@@ -1,7 +1,8 @@
--- ============================================================
+﻿-- ============================================================
 -- DJMP  biz_tag 初始化（幂等）
--- 来源：DJMP-DB-09 V2.1 / 物理表基线 V1.0（56 张业务表）
--- 说明：纯关联表（exe_executor_node_label, sys_role_app_scope, sys_role_permission, sys_user_role）不参与号段
+-- 来源：DJMP-DB-09 V2.4 / DEC-04 逐表核查 V1.1（56 张 id 单列主键表全部需要号段）
+-- 说明：全部 56 张业务表均为 id BIGINT 单列主键（含关联表），统一由号段生成；
+--      关联表另有联合唯一键 uk_* 保证业务唯一性，但不替代主键
 -- ============================================================
 
 INSERT INTO `sys_id_segment` (`biz_tag`, `max_id`, `step`, `version`, `updated_at`)
@@ -160,3 +161,15 @@ WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'sys_role');
 INSERT INTO `sys_id_segment` (`biz_tag`, `max_id`, `step`, `version`, `updated_at`)
 SELECT 'sys_user', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
 WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'sys_user');
+INSERT INTO `sys_id_segment` (`biz_tag`, `max_id`, `step`, `version`, `updated_at`)
+SELECT 'sys_user_role', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
+WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'sys_user_role');
+INSERT INTO `sys_id_segment` (`biz_tag`, `max_id`, `step`, `version`, `updated_at`)
+SELECT 'sys_role_permission', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
+WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'sys_role_permission');
+INSERT INTO `sys_id_segment` (`biz_tag`, `max_id`, `step`, `version`, `updated_at`)
+SELECT 'sys_role_app_scope', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
+WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'sys_role_app_scope');
+INSERT INTO `sys_id_segment` (`biz_tag`, `max_id`, `step`, `version`, `updated_at`)
+SELECT 'exe_executor_node_label', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
+WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'exe_executor_node_label');
