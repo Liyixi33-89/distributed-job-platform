@@ -312,7 +312,7 @@ COMMIT;
 
 | 表 | 索引 | 字段 |
 |---|---|---|
-| `sch_schedule` | `idx_schedule_due` | `schedule_status`, `next_fire_time` |
+| `sch_schedule` | `idx_schedule_due` | `schedule_status`, `next_fire_at` |
 | `sch_trigger_record` | `uk_trigger_dedupe` | `trigger_dedupe_key` |
 | `exe_execution` | `idx_execution_claim` | `execution_status`, `claim_deadline_at` |
 
@@ -321,8 +321,8 @@ COMMIT;
 | 表 | 索引 | 字段 |
 |---|---|---|
 | `exe_execution_attempt` | `idx_attempt_lease` | `attempt_status`, `lease_expire_at` |
-| `exe_retry_record` | `idx_exe_retry_plan` | `retry_status`, `next_retry_at` |
-| `msg_retry_record` | `idx_msg_retry_plan` | `retry_status`, `next_retry_at` |
+| `exe_retry_record` | `idx_exe_retry_retry_status_next_retry_at` | `retry_status`, `next_retry_at` |
+| `msg_retry_record` | `idx_msg_retry_retry_status_next_retry_at` | `retry_status`, `next_retry_at` |
 | `mon_notification_record` | `idx_status_retry` | `status`, `next_retry_at` |
 
 **幂等与防重**：
@@ -330,9 +330,9 @@ COMMIT;
 | 表 | 索引 | 字段 | 说明 |
 |---|---|---|---|
 | `msg_consume_record` | `uk_group_message` | `consumer_group_id`, `message_id` | 消费幂等核心防线 |
-| `msg_publish_record` | `uk_topic_idempotency` | `topic_id`, `idem_uniq` | 生产幂等（生成列，C-03 待验证） |
+| `msg_publish_record` | `uk_topic_idempotency` | `topic_id`, `idempotency_key` | 生产幂等（生成列，C-03 待验证） |
 | `exe_execution` | `uk_execution_idempotency` | `app_id`, `idempotency_key` | 执行幂等 |
-| `evt_outbox_event` | `uk_event_id` | `event_id` | Outbox 防重 |
+| `evt_outbox_event` | `uk_outbox_event_id` | `event_id` | Outbox 防重 |
 | `mon_alert_record` | `uk_active_fingerprint` | `active_fingerprint` | 活跃告警防重 |
 
 **Outbox 核心索引**：
@@ -355,7 +355,7 @@ COMMIT;
 | `job_definition` | `uk_app_job_code` | `app_id`, `job_code`, `deleted_at` |
 | `mon_alert_rule` | `uk_rule_code` | `rule_code`, `deleted_at` |
 | `mon_notification_channel` | `uk_channel_code` | `channel_code`, `deleted_at` |
-| `retry_policy` | `uk_policy_code` | `policy_code`, `version`, `deleted_at` |
+| `retry_policy` | `uk_policy_code_version_deleted_at` | `policy_code`, `version`, `deleted_at` |
 
 **追加型表不设逻辑删除**（唯一索引不含 `deleted_at`）：
 
