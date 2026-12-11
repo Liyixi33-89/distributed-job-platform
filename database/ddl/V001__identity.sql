@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS `sys_user` (
   `version` INT NOT NULL COMMENT '乐观锁版本',
   `created_at` DATETIME(3) NOT NULL COMMENT '创建时间',
   `updated_at` DATETIME(3) NOT NULL COMMENT '更新时间',
+  `deleted_at` DATETIME(6) NULL COMMENT '逻辑删除时间',
   `created_by` BIGINT NULL COMMENT '创建人',
   `updated_by` BIGINT NULL COMMENT '更新人',
   PRIMARY KEY (`id`),
@@ -46,6 +47,7 @@ CREATE TABLE IF NOT EXISTS `sys_role` (
   `data_scope` VARCHAR(32) NOT NULL COMMENT 'ALL / APP / SELF / CUSTOM',
   `created_at` DATETIME(3) NOT NULL COMMENT '创建时间',
   `updated_at` DATETIME(3) NOT NULL COMMENT '更新时间',
+  `deleted_at` DATETIME(6) NULL COMMENT '逻辑删除时间',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_role_code` (`role_code`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='角色表';
@@ -66,15 +68,9 @@ CREATE TABLE IF NOT EXISTS `sys_permission` (
   `sort_order` INT NOT NULL COMMENT '排序',
   `created_at` DATETIME(3) NOT NULL COMMENT '创建时间',
   `updated_at` DATETIME(3) NOT NULL COMMENT '更新时间',
-  `id` BIGINT NOT NULL COMMENT '主键',
-  `role_id` BIGINT NOT NULL COMMENT '角色 ID',
-  `app_id` BIGINT NOT NULL COMMENT '应用 ID',
-  `created_at` DATETIME(3) NOT NULL COMMENT '创建时间',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_permission_code` (`permission_code`),
-  KEY `idx_permission_parent` (`parent_id`),
-  KEY `idx_permission_role` (`role_id`),
-  KEY `idx_permission_app` (`app_id`)
+  KEY `idx_permission_parent` (`parent_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='权限资源表';
 
 -- ---------------------------------------------------------------
@@ -136,6 +132,8 @@ CREATE TABLE IF NOT EXISTS `app_application` (
   `updated_at` DATETIME(3) NOT NULL COMMENT '更新时间',
   `created_by` BIGINT NULL COMMENT '创建人',
   `updated_by` BIGINT NULL COMMENT '更新人',
+  `deleted_at` DATETIME(6) NULL COMMENT '逻辑删除时间（编码可复用）',
+  `deleted_by` BIGINT NULL COMMENT '删除人',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_app_code` (`app_code`, `deleted_at`),
   KEY `idx_app_status` (`app_status`)
@@ -158,6 +156,8 @@ CREATE TABLE IF NOT EXISTS `app_credential` (
   `last_used_at` DATETIME(3) NULL COMMENT '最后使用时间',
   `created_at` DATETIME(3) NOT NULL COMMENT '创建时间',
   `created_by` BIGINT NULL COMMENT '创建人',
+  `deleted_at` DATETIME(6) NULL COMMENT '逻辑删除时间（access_key_id 可回收）',
+  `deleted_by` BIGINT NULL COMMENT '删除人',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_access_key_id` (`access_key_id`, `deleted_at`),
   KEY `idx_credential_app_status` (`app_id`, `credential_status`)
@@ -174,6 +174,8 @@ CREATE TABLE IF NOT EXISTS `app_config` (
   `config_version` INT NOT NULL COMMENT '配置版本',
   `created_at` DATETIME(3) NOT NULL COMMENT '创建时间',
   `updated_at` DATETIME(3) NOT NULL COMMENT '更新时间',
+  `deleted_at` DATETIME(6) NULL COMMENT '逻辑删除时间（配置键可复用）',
+  `deleted_by` BIGINT NULL COMMENT '删除人',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_app_config_key` (`app_id`, `config_key`, `deleted_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='应用配置表';
@@ -202,15 +204,7 @@ CREATE TABLE IF NOT EXISTS `sys_config` (
   `updated_at` DATETIME(3) NOT NULL COMMENT '更新时间',
   `created_by` BIGINT NULL COMMENT '创建人',
   `updated_by` BIGINT NULL COMMENT '更新人',
-  `id` BIGINT NOT NULL COMMENT '主键',
-  `config_key` VARCHAR(128) NOT NULL COMMENT '参数键',
-  `old_version` INT NULL COMMENT '旧版本',
-  `new_version` INT NOT NULL COMMENT '新版本',
-  `old_value` TEXT NULL COMMENT '旧值（敏感脱敏）',
-  `new_value` TEXT NULL COMMENT '新值（敏感脱敏）',
-  `change_reason` VARCHAR(512) NULL COMMENT '变更原因',
-  `operator_id` BIGINT NULL COMMENT '操作人',
-  `created_at` DATETIME(3) NOT NULL COMMENT '变更时间',
+  `deleted_at` DATETIME(6) NULL COMMENT '逻辑删除时间',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_config_key` (`config_key`),
   KEY `idx_config_group_status` (`config_group`, `config_status`)
@@ -289,6 +283,7 @@ CREATE TABLE IF NOT EXISTS `sys_dictionary_type` (
   `type_status` VARCHAR(32) NOT NULL DEFAULT 'ENABLED' COMMENT 'ENABLED / DISABLED',
   `created_at` DATETIME(3) NOT NULL COMMENT '创建时间',
   `updated_at` DATETIME(3) NOT NULL COMMENT '更新时间',
+  `deleted_at` DATETIME(6) NULL COMMENT '逻辑删除时间',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_dict_type` (`type_code`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='字典分类表';
@@ -307,6 +302,7 @@ CREATE TABLE IF NOT EXISTS `sys_dictionary_item` (
   `dict_status` VARCHAR(32) NOT NULL DEFAULT 'ENABLED' COMMENT 'ENABLED / DISABLED',
   `created_at` DATETIME(3) NOT NULL COMMENT '创建时间',
   `updated_at` DATETIME(3) NOT NULL COMMENT '更新时间',
+  `deleted_at` DATETIME(6) NULL COMMENT '逻辑删除时间',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_dict_item` (`type_code`, `dict_code`),
   KEY `idx_dict_item_parent` (`type_code`, `parent_code`, `sort_order`)
