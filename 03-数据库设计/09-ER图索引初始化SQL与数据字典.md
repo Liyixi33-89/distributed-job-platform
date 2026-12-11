@@ -5,8 +5,8 @@
 | 文档编号 | DJMP-DB-09 |
 | 文档名称 | ER 图、索引、初始化 SQL 与数据字典 |
 | 项目标识 | DJMP |
-| 文档版本 | V2.0 |
-| 文档状态 | Draft（结构已全量交付，DDL 语法待 DEC-09 版本验证） |
+| 文档版本 | V2.1 |
+| 文档状态 | Draft（56 业务表 + 1 号段表已交付；DDL 语法待 DEC-09） |
 | 所属批次 | Batch 04：数据库详细设计 |
 | 更新时间 | 2026-12-10 |
 | 负责人 | TBD |
@@ -29,11 +29,11 @@ DB-09 是数据库设计批次的**汇总交付件**：以 DB-02～DB-08 为业�
 
 | 交付物 | 状态 | 数量 |
 |---|---|---|
-| 全量建表 DDL | **已生成** | **54 张表**（53 业务表 + 1 号段表） |
-| 字段总数 | **已生成** | **1017 个** |
+| 全量建表 DDL | **已生成** | **57 张表**（56 业务表 + 1 号段表） |
+| 字段总数 | **已生成** | **1038 个** |
 | 索引 | **已生成** | **179 个** |
 | 号段表 DDL | **已生成** | `sys_id_segment` |
-| biz_tag 初始化 | **已生成** | **50 条** |
+| biz_tag 初始化 | **已生成** | **52 条** |
 | 结构验证 SQL | **已生成** | 8 组检查 |
 | 数据字典 | **已生成** | 53 表全覆盖（§7） |
 | ER 图 | **已重绘** | §4 |
@@ -42,7 +42,9 @@ DB-09 是数据库设计批次的**汇总交付件**：以 DB-02～DB-08 为业�
 
 ### 1.3 与「只有 4 张样例表」的差异说明
 
-早期 DB-09 仅含 4 张样例表。本次通过**直接解析 DB-02～DB-08 原文**，生成全部 53 张业务表的完整 DDL，**不再使用样例占位**。
+早期 DB-09 仅含 4 张样例表。本次通过**直接解析 DB-02～DB-08 原文**，生成全部 56 张业务表的完整 DDL，**不再使用样例占位**。
+
+**V2.1 修正**：V2.0 曾将 DB-02 统计为 12 张，漏计 4 张（`sys_role_app_scope`、`sys_config_history`、`sys_dictionary_type`、`sys_dictionary_item`），且误将逻辑概念 `sys_dictionary` 当作物理表。核查详见 [DJMP-DB09-PRECHECK-001](../00-项目总纲/10-DB09物理表基线核查.md)。
 
 解析方式：读取各文档的表章节（二级标题 + 字段表 + 索引表），按字段的「类型 / 必填 / 说明」三列生成 `CREATE TABLE`。
 
@@ -74,13 +76,13 @@ DB-09 是数据库设计批次的**汇总交付件**：以 DB-02～DB-08 为业�
 | 物理外键约束 | **不使用** | DB-01 |
 | 逻辑删除 | `deleted_at DATETIME(6)` | DB-05 V1.1 |
 
-## 3. 表清单（53 张业务表 + 1 张号段表）
+## 3. 表清单（56 张业务表 + 1 张号段表）
 
 ### 3.1 按文档分布
 
 | 文档 | 表数 | 表名 |
 |---|---|---|
-| DB-02 | 12 | `sys_user`、`sys_role`、`sys_permission`、`sys_user_role`、`sys_role_permission`、`sys_login_record`、`app_application`、`app_credential`、`app_config`、`sys_config`、`sys_dictionary`、`sys_retention_policy` |
+| **DB-02** | **15** | `sys_user`、`sys_role`、`sys_permission`、**`sys_role_app_scope`**、`sys_user_role`、`sys_role_permission`、`sys_login_record`、`app_application`、`app_credential`、`app_config`、`sys_config`、**`sys_config_history`**、**`sys_dictionary_type`**、**`sys_dictionary_item`**、`sys_retention_policy` |
 | DB-03 | 6 | `job_definition`、`job_parameter`、`job_version`、`sch_schedule`、`sch_schedule_version`、`sch_schedule_history` |
 | DB-04 | 7 | `sch_trigger_record`、`exe_execution`、`exe_execution_attempt`、`exe_execution_result`、`exe_execution_event`、`exe_execution_log`、`evt_outbox_event` |
 | DB-05 | 4 | `exe_executor_group`、`exe_executor_node`、`exe_executor_node_label`、`exe_executor_node_event` |
@@ -88,13 +90,30 @@ DB-09 是数据库设计批次的**汇总交付件**：以 DB-02～DB-08 为业�
 | DB-07 | 9 | `retry_policy`、`exe_retry_record`、`msg_retry_record`、`msg_dead_letter`、`cmp_compensation_record`、`cmp_compensation_attempt`、`cmp_compensation_event`、`retry_operation_record`、`dead_letter_operation_record` |
 | DB-08 | 9 | `mon_alert_rule`、`mon_alert_record`、`mon_alert_event`、`mon_alert_silence`、`mon_notification_channel`、`mon_notification_record`、`mon_metric_snapshot`、`sys_audit_log`、`sys_audit_security_event` |
 | **DB-09 新增** | **1** | `sys_id_segment`（DEC-04 号段表） |
-| **合计** | **54** | — |
+| **合计** | **57** | — |
 
 ### 3.2 关于表数的更正
 
-早期文档记录「51 张表」，实际为 **53 张业务表**。差异原因：DB-02 的 `sys_config` 与 `sys_dictionary` 在文档中为两级逻辑结构（`sys_config` + `sys_config_history`、`sys_dictionary_type` + `sys_dictionary_item`），按物理表计为 4 张。
+表数经过两轮修正：
 
-**以本表 53 张为准**（已与 [DEC-04 逐表核查清单](../00-项目总纲/09-DEC-04逐表核查清单.md) 一致）。
+| 版本 | 统计 | 问题 |
+|---|---|---|
+| 早期 | 51 张 | 未按物理表计 |
+| V2.0 | 53 张 | DB-02 按 12 张计，漏 4 张；误把 `sys_dictionary` 当物理表 |
+| **V2.1（当前）** | **56 张** | 已核定 |
+
+**DB-02 的 4 张补入项**：
+
+| 表 | 章节 | 建表依据 |
+|---|---|---|
+| `sys_role_app_scope` | §6.1 | 独立 4 字段 + `uk_role_app(role_id, app_id)`；「避免把应用集合塞进 JSON」 |
+| `sys_config_history` | §14.3 | 独立 9 字段 + `idx_config_history`；追加型历史，回滚不删历史行 |
+| `sys_dictionary_type` | §15.2 | 独立 8 字段 + `uk_dict_type(type_code)` |
+| `sys_dictionary_item` | §15.3 | 独立 10 字段 + `uk_dict_item` + `idx_dict_item_parent` |
+
+**`sys_dictionary` 不是物理表**：DB-02 §15 标题虽为「sys_dictionary 系统字典表」，但 §15.2/§15.3 已拆为 `_type` + `_item` 两张表。V2.0 误生成了 18 字段的 `sys_dictionary` DDL，V2.1 已移除。
+
+核查依据：[DJMP-DB09-PRECHECK-001](../00-项目总纲/10-DB09物理表基线核查.md)。
 
 ### 3.3 不建表的项（明确排除）
 
@@ -122,8 +141,12 @@ erDiagram
     app_application ||--o{ app_credential : "owns"
     app_application ||--o{ app_config : "configures"
     sys_config ||--o{ sys_config_history : "versioned_by"
-    sys_dictionary ||--o{ sys_dictionary_item : "contains"
+    sys_dictionary_type ||--o{ sys_dictionary_item : "contains"
+    sys_role ||--o{ sys_role_app_scope : "scoped_to_apps"
+    app_application ||--o{ sys_role_app_scope : "in_scope"
 ```
+
+完整身份域共 15 张物理表：`sys_user`、`sys_role`、`sys_permission`、`sys_role_app_scope`、`sys_user_role`、`sys_role_permission`、`sys_login_record`、`app_application`、`app_credential`、`app_config`、`sys_config`、`sys_config_history`、`sys_dictionary_type`、`sys_dictionary_item`、`sys_retention_policy`。
 
 ### 4.2 任务与调度域（DB-03）
 
@@ -340,7 +363,7 @@ MySQL 唯一索引中 **NULL 互不相等**，可空列的唯一约束会静默�
 
 **C-03 说明**：`msg_publish_record` 的生成列方案需在目标 MySQL 版本实建验证（见 [DEC-00 §17 C-03](../00-项目总纲/06-技术决策前置评估与决策清单.md)）。**该验证不因 DEC-04 冻结而完成。**
 
-## 7. 数据字典（53 表全覆盖）
+## 7. 数据字典（56 表全覆盖）
 
 完整数据字典见本文档附录与生成文件。下表为字段统计与关键字段说明。
 
@@ -348,15 +371,19 @@ MySQL 唯一索引中 **NULL 互不相等**，可空列的唯一约束会静默�
 
 | 文档 | 表数 | 字段数 |
 |---|---|---|
-| DB-02 | 12 | 148 |
+| DB-02 | **15** | **197** |
 | DB-03 | 6 | 84 |
-| DB-04 | 7 | 129 |
+| DB-04 | 7 | 128 |
 | DB-05 | 4 | 92 |
 | DB-06 | 6 | 131 |
 | DB-07 | 9 | 178 |
 | DB-08 | 9 | 218 |
 | DB-09 | 1 | 5 |
-| **合计** | **54** | **985+32** |
+| **合计** | **57** | **1033** |
+
+> 说明：DB-02 新增的 4 张表共 31 字段（`sys_role_app_scope` 4 + `sys_config_history` 9 + `sys_dictionary_type` 8 + `sys_dictionary_item` 10），
+> 同时移除误生成的 `sys_dictionary`（18 字段）。DB-02 净变化：148 → 197（+49）。
+> DB-04 从 129 修正为 128（`evt_outbox_event` 实际 29 字段）。
 
 ### 7.2 通用字段约定
 
@@ -441,12 +468,12 @@ MySQL 唯一索引中 **NULL 互不相等**，可空列的唯一约束会静默�
 
 | 组 | 检查内容 | 期望结果 |
 |---|---|---|
-| 1 | 表数量 | 54 |
+| 1 | 表数量 | 57 |
 | 2 | 主键类型非 `bigint` | 0 行 |
 | 3 | 关联字段类型异常 | 0 行（白名单外） |
 | 4 | 时间字段精度非 3 | 0 行 |
 | 5 | 字符集非 `utf8mb4` | 0 行 |
-| 6 | `biz_tag` 数量 | 50 |
+| 6 | `biz_tag` 数量 | 52 |
 | 7 | `biz_tag` 重复 | 0 行 |
 | 8 | 号段状态快照 | 用于恢复后对比 |
 
@@ -489,7 +516,7 @@ MySQL 唯一索引中 **NULL 互不相等**，可空列的唯一约束会静默�
 
 | 编号 | 验收项 | 标准 | 状态 |
 |---|---|---|---|
-| DB09-AC-01 | 表完整性 | 53 业务表 + 1 号段表全部有 DDL | **满足** |
+| DB09-AC-01 | 表完整性 | **56 业务表 + 1 号段表**全部有 DDL | **满足** |
 | DB09-AC-02 | 主键规范 | 全部 `BIGINT` | **满足** |
 | DB09-AC-03 | 关联字段 | 平台关联字段 `BIGINT` | **满足** |
 | DB09-AC-04 | 非平台 ID | 83 处保持原语义 | **满足** |
@@ -506,13 +533,15 @@ MySQL 唯一索引中 **NULL 互不相等**，可空列的唯一约束会静默�
 
 **8/14 满足，3 项待决策，3 项待验证。**
 
+**表数基线（V2.1）**：56 业务表 + 1 号段表 = 57，详见 [PRECHECK-001](../00-项目总纲/10-DB09物理表基线核查.md)。
+
 ## 12. 交付目录规划
 
 ```
 database/
 ├── README.md                    # 已有
 ├── ddl/
-│   ├── V001__identity.sql       # DB-02 12 表
+│   ├── V001__identity.sql       # DB-02 15 表
 │   ├── V002__job_schedule.sql   # DB-03 6 表
 │   ├── V003__execution.sql      # DB-04 7 表
 │   ├── V004__executor.sql       # DB-05 4 表

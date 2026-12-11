@@ -1,4 +1,4 @@
-# database 目录说明
+﻿# database 目录说明
 
 本目录存放数据库**物理实现层**交付物。
 
@@ -7,9 +7,9 @@
 | 交付物 | 状态 | 位置 |
 |---|---|---|
 | 逻辑设计（表结构、字段、索引、约束） | **已完成** | `../03-数据库设计/` |
-| 全量建表 DDL | **已生成**（54 表 / 1017 字段 / 179 索引） | `ddl/` |
+| 全量建表 DDL | **已生成**（57 表 / 1033 字段 / 182 索引） | `ddl/` |
 | 号段表 DDL（DEC-04） | **已生成** | `ddl/V008__id_segment.sql` |
-| biz_tag 初始化 | **已生成**（50 条，幂等） | `init/biz_tags.sql` |
+| biz_tag 初始化 | **已生成**（52 条，幂等） | `init/biz_tags.sql` |
 | 结构验证 SQL | **已生成**（8 组） | `validation/validate.sql` |
 | 权限初始化 SQL | **未生成**（32 个编码已确定） | — |
 | 字典初始化 SQL | **未生成** | — |
@@ -26,7 +26,7 @@
 database/
 ├── README.md
 ├── ddl/
-│   ├── V001__identity.sql          12 表  DB-02 用户权限与应用管理
+│   ├── V001__identity.sql          15 表  DB-02 用户权限与应用管理
 │   ├── V002__job_schedule.sql       6 表  DB-03 任务定义与调度计划
 │   ├── V003__execution.sql          7 表  DB-04 触发记录与执行实例
 │   ├── V004__executor.sql           4 表  DB-05 执行器与节点管理
@@ -35,7 +35,7 @@ database/
 │   ├── V007__observability.sql      9 表  DB-08 监控告警与审计
 │   └── V008__id_segment.sql         1 表  DB-09 全局 ID 号段表
 ├── init/
-│   └── biz_tags.sql                50 条  号段初始化（幂等）
+│   └── biz_tags.sql                52 条  号段初始化（幂等）
 └── validation/
     └── validate.sql                8 组  结构验证
 ```
@@ -95,7 +95,7 @@ SOURCE validation/validate.sql;
 
 | 项 | 结果 |
 |---|---|
-| 表数量 | 54（53 业务表 + 1 号段表） |
+| 表数量 | **57**（56 业务表 + 1 号段表） |
 | 主键类型 | 53/53 为 `BIGINT`，号段表用 `VARCHAR` 复合主键 |
 | 关联字段 | 93 处平台关联均为 `BIGINT` |
 | 非平台 ID | 83 处保持 `VARCHAR`（业务编码/外部 ID/Broker 原生） |

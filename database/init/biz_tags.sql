@@ -1,62 +1,33 @@
 -- ============================================================
--- DJMP  biz_tag 初始化（50 条，幂等）
--- 来源：DJMP-DB-09 V2.0
+-- DJMP  biz_tag 初始化（幂等）
+-- 来源：DJMP-DB-09 V2.1 / 物理表基线 V1.0（56 张业务表）
+-- 说明：纯关联表（exe_executor_node_label, sys_role_app_scope, sys_role_permission, sys_user_role）不参与号段
 -- ============================================================
 
--- 初始化 biz_tag（幂等：已存在则跳过）
--- 说明：仅覆盖需平台生成主键的业务表；关联表用联合主键，不需要号段。
-
-INSERT INTO `sys_id_segment` (`biz_tag`, `max_id`, `step`, `version`, `updated_at`)
-SELECT 'sys_user', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
-WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'sys_user');
-INSERT INTO `sys_id_segment` (`biz_tag`, `max_id`, `step`, `version`, `updated_at`)
-SELECT 'sys_role', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
-WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'sys_role');
-INSERT INTO `sys_id_segment` (`biz_tag`, `max_id`, `step`, `version`, `updated_at`)
-SELECT 'sys_permission', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
-WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'sys_permission');
 INSERT INTO `sys_id_segment` (`biz_tag`, `max_id`, `step`, `version`, `updated_at`)
 SELECT 'app_application', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
 WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'app_application');
 INSERT INTO `sys_id_segment` (`biz_tag`, `max_id`, `step`, `version`, `updated_at`)
-SELECT 'app_credential', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
-WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'app_credential');
-INSERT INTO `sys_id_segment` (`biz_tag`, `max_id`, `step`, `version`, `updated_at`)
 SELECT 'app_config', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
 WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'app_config');
 INSERT INTO `sys_id_segment` (`biz_tag`, `max_id`, `step`, `version`, `updated_at`)
-SELECT 'sys_config', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
-WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'sys_config');
+SELECT 'app_credential', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
+WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'app_credential');
 INSERT INTO `sys_id_segment` (`biz_tag`, `max_id`, `step`, `version`, `updated_at`)
-SELECT 'sys_dictionary', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
-WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'sys_dictionary');
+SELECT 'cmp_compensation_attempt', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
+WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'cmp_compensation_attempt');
 INSERT INTO `sys_id_segment` (`biz_tag`, `max_id`, `step`, `version`, `updated_at`)
-SELECT 'sys_login_record', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
-WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'sys_login_record');
+SELECT 'cmp_compensation_event', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
+WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'cmp_compensation_event');
 INSERT INTO `sys_id_segment` (`biz_tag`, `max_id`, `step`, `version`, `updated_at`)
-SELECT 'sys_retention_policy', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
-WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'sys_retention_policy');
+SELECT 'cmp_compensation_record', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
+WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'cmp_compensation_record');
 INSERT INTO `sys_id_segment` (`biz_tag`, `max_id`, `step`, `version`, `updated_at`)
-SELECT 'job_definition', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
-WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'job_definition');
+SELECT 'dead_letter_operation_record', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
+WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'dead_letter_operation_record');
 INSERT INTO `sys_id_segment` (`biz_tag`, `max_id`, `step`, `version`, `updated_at`)
-SELECT 'job_parameter', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
-WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'job_parameter');
-INSERT INTO `sys_id_segment` (`biz_tag`, `max_id`, `step`, `version`, `updated_at`)
-SELECT 'job_version', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
-WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'job_version');
-INSERT INTO `sys_id_segment` (`biz_tag`, `max_id`, `step`, `version`, `updated_at`)
-SELECT 'sch_schedule', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
-WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'sch_schedule');
-INSERT INTO `sys_id_segment` (`biz_tag`, `max_id`, `step`, `version`, `updated_at`)
-SELECT 'sch_schedule_version', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
-WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'sch_schedule_version');
-INSERT INTO `sys_id_segment` (`biz_tag`, `max_id`, `step`, `version`, `updated_at`)
-SELECT 'sch_schedule_history', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
-WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'sch_schedule_history');
-INSERT INTO `sys_id_segment` (`biz_tag`, `max_id`, `step`, `version`, `updated_at`)
-SELECT 'sch_trigger_record', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
-WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'sch_trigger_record');
+SELECT 'evt_outbox_event', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
+WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'evt_outbox_event');
 INSERT INTO `sys_id_segment` (`biz_tag`, `max_id`, `step`, `version`, `updated_at`)
 SELECT 'exe_execution', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
 WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'exe_execution');
@@ -64,17 +35,14 @@ INSERT INTO `sys_id_segment` (`biz_tag`, `max_id`, `step`, `version`, `updated_a
 SELECT 'exe_execution_attempt', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
 WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'exe_execution_attempt');
 INSERT INTO `sys_id_segment` (`biz_tag`, `max_id`, `step`, `version`, `updated_at`)
-SELECT 'exe_execution_result', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
-WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'exe_execution_result');
-INSERT INTO `sys_id_segment` (`biz_tag`, `max_id`, `step`, `version`, `updated_at`)
 SELECT 'exe_execution_event', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
 WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'exe_execution_event');
 INSERT INTO `sys_id_segment` (`biz_tag`, `max_id`, `step`, `version`, `updated_at`)
 SELECT 'exe_execution_log', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
 WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'exe_execution_log');
 INSERT INTO `sys_id_segment` (`biz_tag`, `max_id`, `step`, `version`, `updated_at`)
-SELECT 'evt_outbox_event', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
-WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'evt_outbox_event');
+SELECT 'exe_execution_result', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
+WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'exe_execution_result');
 INSERT INTO `sys_id_segment` (`biz_tag`, `max_id`, `step`, `version`, `updated_at`)
 SELECT 'exe_executor_group', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
 WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'exe_executor_group');
@@ -85,62 +53,32 @@ INSERT INTO `sys_id_segment` (`biz_tag`, `max_id`, `step`, `version`, `updated_a
 SELECT 'exe_executor_node_event', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
 WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'exe_executor_node_event');
 INSERT INTO `sys_id_segment` (`biz_tag`, `max_id`, `step`, `version`, `updated_at`)
-SELECT 'msg_topic', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
-WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'msg_topic');
-INSERT INTO `sys_id_segment` (`biz_tag`, `max_id`, `step`, `version`, `updated_at`)
-SELECT 'msg_consumer_group', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
-WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'msg_consumer_group');
-INSERT INTO `sys_id_segment` (`biz_tag`, `max_id`, `step`, `version`, `updated_at`)
-SELECT 'msg_subscription', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
-WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'msg_subscription');
-INSERT INTO `sys_id_segment` (`biz_tag`, `max_id`, `step`, `version`, `updated_at`)
-SELECT 'msg_publish_record', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
-WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'msg_publish_record');
-INSERT INTO `sys_id_segment` (`biz_tag`, `max_id`, `step`, `version`, `updated_at`)
-SELECT 'msg_consumer_offset', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
-WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'msg_consumer_offset');
-INSERT INTO `sys_id_segment` (`biz_tag`, `max_id`, `step`, `version`, `updated_at`)
-SELECT 'msg_consume_record', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
-WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'msg_consume_record');
-INSERT INTO `sys_id_segment` (`biz_tag`, `max_id`, `step`, `version`, `updated_at`)
-SELECT 'retry_policy', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
-WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'retry_policy');
-INSERT INTO `sys_id_segment` (`biz_tag`, `max_id`, `step`, `version`, `updated_at`)
 SELECT 'exe_retry_record', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
 WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'exe_retry_record');
 INSERT INTO `sys_id_segment` (`biz_tag`, `max_id`, `step`, `version`, `updated_at`)
-SELECT 'msg_retry_record', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
-WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'msg_retry_record');
+SELECT 'job_definition', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
+WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'job_definition');
 INSERT INTO `sys_id_segment` (`biz_tag`, `max_id`, `step`, `version`, `updated_at`)
-SELECT 'msg_dead_letter', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
-WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'msg_dead_letter');
+SELECT 'job_parameter', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
+WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'job_parameter');
 INSERT INTO `sys_id_segment` (`biz_tag`, `max_id`, `step`, `version`, `updated_at`)
-SELECT 'cmp_compensation_record', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
-WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'cmp_compensation_record');
-INSERT INTO `sys_id_segment` (`biz_tag`, `max_id`, `step`, `version`, `updated_at`)
-SELECT 'cmp_compensation_attempt', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
-WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'cmp_compensation_attempt');
-INSERT INTO `sys_id_segment` (`biz_tag`, `max_id`, `step`, `version`, `updated_at`)
-SELECT 'cmp_compensation_event', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
-WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'cmp_compensation_event');
-INSERT INTO `sys_id_segment` (`biz_tag`, `max_id`, `step`, `version`, `updated_at`)
-SELECT 'retry_operation_record', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
-WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'retry_operation_record');
-INSERT INTO `sys_id_segment` (`biz_tag`, `max_id`, `step`, `version`, `updated_at`)
-SELECT 'dead_letter_operation_record', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
-WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'dead_letter_operation_record');
-INSERT INTO `sys_id_segment` (`biz_tag`, `max_id`, `step`, `version`, `updated_at`)
-SELECT 'mon_alert_rule', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
-WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'mon_alert_rule');
-INSERT INTO `sys_id_segment` (`biz_tag`, `max_id`, `step`, `version`, `updated_at`)
-SELECT 'mon_alert_record', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
-WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'mon_alert_record');
+SELECT 'job_version', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
+WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'job_version');
 INSERT INTO `sys_id_segment` (`biz_tag`, `max_id`, `step`, `version`, `updated_at`)
 SELECT 'mon_alert_event', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
 WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'mon_alert_event');
 INSERT INTO `sys_id_segment` (`biz_tag`, `max_id`, `step`, `version`, `updated_at`)
+SELECT 'mon_alert_record', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
+WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'mon_alert_record');
+INSERT INTO `sys_id_segment` (`biz_tag`, `max_id`, `step`, `version`, `updated_at`)
+SELECT 'mon_alert_rule', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
+WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'mon_alert_rule');
+INSERT INTO `sys_id_segment` (`biz_tag`, `max_id`, `step`, `version`, `updated_at`)
 SELECT 'mon_alert_silence', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
 WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'mon_alert_silence');
+INSERT INTO `sys_id_segment` (`biz_tag`, `max_id`, `step`, `version`, `updated_at`)
+SELECT 'mon_metric_snapshot', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
+WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'mon_metric_snapshot');
 INSERT INTO `sys_id_segment` (`biz_tag`, `max_id`, `step`, `version`, `updated_at`)
 SELECT 'mon_notification_channel', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
 WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'mon_notification_channel');
@@ -148,11 +86,77 @@ INSERT INTO `sys_id_segment` (`biz_tag`, `max_id`, `step`, `version`, `updated_a
 SELECT 'mon_notification_record', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
 WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'mon_notification_record');
 INSERT INTO `sys_id_segment` (`biz_tag`, `max_id`, `step`, `version`, `updated_at`)
-SELECT 'mon_metric_snapshot', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
-WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'mon_metric_snapshot');
+SELECT 'msg_consume_record', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
+WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'msg_consume_record');
+INSERT INTO `sys_id_segment` (`biz_tag`, `max_id`, `step`, `version`, `updated_at`)
+SELECT 'msg_consumer_group', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
+WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'msg_consumer_group');
+INSERT INTO `sys_id_segment` (`biz_tag`, `max_id`, `step`, `version`, `updated_at`)
+SELECT 'msg_consumer_offset', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
+WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'msg_consumer_offset');
+INSERT INTO `sys_id_segment` (`biz_tag`, `max_id`, `step`, `version`, `updated_at`)
+SELECT 'msg_dead_letter', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
+WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'msg_dead_letter');
+INSERT INTO `sys_id_segment` (`biz_tag`, `max_id`, `step`, `version`, `updated_at`)
+SELECT 'msg_publish_record', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
+WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'msg_publish_record');
+INSERT INTO `sys_id_segment` (`biz_tag`, `max_id`, `step`, `version`, `updated_at`)
+SELECT 'msg_retry_record', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
+WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'msg_retry_record');
+INSERT INTO `sys_id_segment` (`biz_tag`, `max_id`, `step`, `version`, `updated_at`)
+SELECT 'msg_subscription', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
+WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'msg_subscription');
+INSERT INTO `sys_id_segment` (`biz_tag`, `max_id`, `step`, `version`, `updated_at`)
+SELECT 'msg_topic', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
+WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'msg_topic');
+INSERT INTO `sys_id_segment` (`biz_tag`, `max_id`, `step`, `version`, `updated_at`)
+SELECT 'retry_operation_record', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
+WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'retry_operation_record');
+INSERT INTO `sys_id_segment` (`biz_tag`, `max_id`, `step`, `version`, `updated_at`)
+SELECT 'retry_policy', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
+WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'retry_policy');
+INSERT INTO `sys_id_segment` (`biz_tag`, `max_id`, `step`, `version`, `updated_at`)
+SELECT 'sch_schedule', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
+WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'sch_schedule');
+INSERT INTO `sys_id_segment` (`biz_tag`, `max_id`, `step`, `version`, `updated_at`)
+SELECT 'sch_schedule_history', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
+WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'sch_schedule_history');
+INSERT INTO `sys_id_segment` (`biz_tag`, `max_id`, `step`, `version`, `updated_at`)
+SELECT 'sch_schedule_version', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
+WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'sch_schedule_version');
+INSERT INTO `sys_id_segment` (`biz_tag`, `max_id`, `step`, `version`, `updated_at`)
+SELECT 'sch_trigger_record', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
+WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'sch_trigger_record');
 INSERT INTO `sys_id_segment` (`biz_tag`, `max_id`, `step`, `version`, `updated_at`)
 SELECT 'sys_audit_log', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
 WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'sys_audit_log');
 INSERT INTO `sys_id_segment` (`biz_tag`, `max_id`, `step`, `version`, `updated_at`)
 SELECT 'sys_audit_security_event', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
 WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'sys_audit_security_event');
+INSERT INTO `sys_id_segment` (`biz_tag`, `max_id`, `step`, `version`, `updated_at`)
+SELECT 'sys_config', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
+WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'sys_config');
+INSERT INTO `sys_id_segment` (`biz_tag`, `max_id`, `step`, `version`, `updated_at`)
+SELECT 'sys_config_history', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
+WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'sys_config_history');
+INSERT INTO `sys_id_segment` (`biz_tag`, `max_id`, `step`, `version`, `updated_at`)
+SELECT 'sys_dictionary_item', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
+WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'sys_dictionary_item');
+INSERT INTO `sys_id_segment` (`biz_tag`, `max_id`, `step`, `version`, `updated_at`)
+SELECT 'sys_dictionary_type', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
+WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'sys_dictionary_type');
+INSERT INTO `sys_id_segment` (`biz_tag`, `max_id`, `step`, `version`, `updated_at`)
+SELECT 'sys_login_record', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
+WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'sys_login_record');
+INSERT INTO `sys_id_segment` (`biz_tag`, `max_id`, `step`, `version`, `updated_at`)
+SELECT 'sys_permission', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
+WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'sys_permission');
+INSERT INTO `sys_id_segment` (`biz_tag`, `max_id`, `step`, `version`, `updated_at`)
+SELECT 'sys_retention_policy', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
+WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'sys_retention_policy');
+INSERT INTO `sys_id_segment` (`biz_tag`, `max_id`, `step`, `version`, `updated_at`)
+SELECT 'sys_role', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
+WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'sys_role');
+INSERT INTO `sys_id_segment` (`biz_tag`, `max_id`, `step`, `version`, `updated_at`)
+SELECT 'sys_user', 0, 1000, 0, UTC_TIMESTAMP(3) FROM DUAL
+WHERE NOT EXISTS (SELECT 1 FROM `sys_id_segment` WHERE `biz_tag` = 'sys_user');

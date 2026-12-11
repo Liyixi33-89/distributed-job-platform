@@ -213,30 +213,6 @@ CREATE TABLE IF NOT EXISTS `sys_config` (
   KEY `idx_config_group_status` (`config_group`, `config_status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='平台级系统参数表';
 
--- ---------------------------------------------------------------
--- sys_dictionary  系统字典表   [DB-02]
--- ---------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS `sys_dictionary` (
-  `id` BIGINT NOT NULL COMMENT '主键',
-  `type_code` VARCHAR(64) NOT NULL COMMENT '分类编码',
-  `type_name` VARCHAR(128) NOT NULL COMMENT '分类名称',
-  `type_description` VARCHAR(512) NULL COMMENT '说明',
-  `system_builtin` TINYINT NOT NULL COMMENT '是否系统内置（不可删除）',
-  `type_status` VARCHAR(32) NOT NULL COMMENT 'ENABLED / DISABLED',
-  `created_at` DATETIME(3) NOT NULL COMMENT '创建时间',
-  `updated_at` DATETIME(3) NOT NULL COMMENT '更新时间',
-  `id` BIGINT NOT NULL COMMENT '主键',
-  `type_code` VARCHAR(64) NOT NULL COMMENT '所属分类编码',
-  `dict_code` VARCHAR(64) NOT NULL COMMENT '字典项编码（存储值）',
-  `dict_name` VARCHAR(128) NOT NULL COMMENT '展示名称',
-  `dict_value` VARCHAR(255) NULL COMMENT '扩展值（如颜色、图标、路由）',
-  `parent_code` VARCHAR(64) NULL COMMENT '父项编码（层级）',
-  `sort_order` INT NOT NULL COMMENT '排序',
-  `dict_status` VARCHAR(32) NOT NULL COMMENT 'ENABLED / DISABLED',
-  `created_at` DATETIME(3) NOT NULL COMMENT '创建时间',
-  `updated_at` DATETIME(3) NOT NULL COMMENT '更新时间',
-  PRIMARY KEY (`id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='系统字典表';
 
 -- ---------------------------------------------------------------
 -- sys_retention_policy  数据保留策略表   [DB-02]
@@ -265,3 +241,70 @@ CREATE TABLE IF NOT EXISTS `sys_retention_policy` (
   UNIQUE KEY `uk_retention_policy` (`data_type`),
   KEY `idx_retention_status` (`policy_status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='数据保留策略表';
+
+-- ---------------------------------------------------------------
+-- sys_role_app_scope  角色应用范围表   [DB-02 §6.1]
+-- 支撑 data_scope = APP / CUSTOM 的数据权限落地，避免把应用集合塞进 JSON
+-- ---------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `sys_role_app_scope` (
+  `id` BIGINT NOT NULL COMMENT '主键',
+  `role_id` BIGINT NOT NULL COMMENT '角色 ID',
+  `app_id` BIGINT NOT NULL COMMENT '应用 ID',
+  `created_at` DATETIME(3) NOT NULL COMMENT '创建时间',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_role_app` (`role_id`, `app_id`),
+  KEY `idx_scope_app` (`app_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='角色应用范围表';
+
+-- ---------------------------------------------------------------
+-- sys_config_history  配置变更历史表   [DB-02 §14.3]
+-- 追加型历史表：回滚是一次新变更，不删除历史行
+-- ---------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `sys_config_history` (
+  `id` BIGINT NOT NULL COMMENT '主键',
+  `config_key` VARCHAR(128) NOT NULL COMMENT '参数键',
+  `old_version` INT NULL COMMENT '旧版本',
+  `new_version` INT NOT NULL COMMENT '新版本',
+  `old_value` TEXT NULL COMMENT '旧值（敏感脱敏）',
+  `new_value` TEXT NULL COMMENT '新值（敏感脱敏）',
+  `change_reason` VARCHAR(512) NULL COMMENT '变更原因',
+  `operator_id` BIGINT NULL COMMENT '操作人',
+  `created_at` DATETIME(3) NOT NULL COMMENT '变更时间',
+  PRIMARY KEY (`id`),
+  KEY `idx_config_history` (`config_key`, `created_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='配置变更历史表';
+
+-- ---------------------------------------------------------------
+-- sys_dictionary_type  字典分类表   [DB-02 §15.2]
+-- ---------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `sys_dictionary_type` (
+  `id` BIGINT NOT NULL COMMENT '主键',
+  `type_code` VARCHAR(64) NOT NULL COMMENT '分类编码',
+  `type_name` VARCHAR(128) NOT NULL COMMENT '分类名称',
+  `type_description` VARCHAR(512) NULL COMMENT '说明',
+  `system_builtin` TINYINT NOT NULL DEFAULT 0 COMMENT '是否系统内置（不可删除）',
+  `type_status` VARCHAR(32) NOT NULL DEFAULT 'ENABLED' COMMENT 'ENABLED / DISABLED',
+  `created_at` DATETIME(3) NOT NULL COMMENT '创建时间',
+  `updated_at` DATETIME(3) NOT NULL COMMENT '更新时间',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_dict_type` (`type_code`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='字典分类表';
+
+-- ---------------------------------------------------------------
+-- sys_dictionary_item  字典项表   [DB-02 §15.3]
+-- ---------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `sys_dictionary_item` (
+  `id` BIGINT NOT NULL COMMENT '主键',
+  `type_code` VARCHAR(64) NOT NULL COMMENT '所属分类编码',
+  `dict_code` VARCHAR(64) NOT NULL COMMENT '字典项编码（存储值）',
+  `dict_name` VARCHAR(128) NOT NULL COMMENT '展示名称',
+  `dict_value` VARCHAR(255) NULL COMMENT '扩展值（如颜色、图标、路由）',
+  `parent_code` VARCHAR(64) NULL COMMENT '父项编码（层级）',
+  `sort_order` INT NOT NULL DEFAULT 0 COMMENT '排序',
+  `dict_status` VARCHAR(32) NOT NULL DEFAULT 'ENABLED' COMMENT 'ENABLED / DISABLED',
+  `created_at` DATETIME(3) NOT NULL COMMENT '创建时间',
+  `updated_at` DATETIME(3) NOT NULL COMMENT '更新时间',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_dict_item` (`type_code`, `dict_code`),
+  KEY `idx_dict_item_parent` (`type_code`, `parent_code`, `sort_order`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='字典项表';
